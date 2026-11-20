@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>City Wide Facility Solutions | Nevada</title>
 <meta name="description" content="City Wide Facility Solutions of Nevada. One front door for the Sales Hub, Ops Hub, Vendor Hub, and Admin Hub serving Las Vegas and Northern Nevada.">
-<!-- build 2026-10-24: Site Admin strip removed (it did nothing TJ could use). Client Portals section added under the hub cards: a divider, a square section badge, one card per client with modern buttons (Ovation, Ken's Foods). The Client Hubs sidecard is gone; nav.js matches.
+<!-- build 2026-11-20: G.O.A.T. of the Month results card in the Team Area (reads rec_wall after unlock, goat plates only). Nominations stay on the Vendor Hub; the Vendor Hub wall now shows vendors only.
+     build 2026-10-24: Site Admin strip removed (it did nothing TJ could use). Client Portals section added under the hub cards: a divider, a square section badge, one card per client with modern buttons (Ovation, Ken's Foods). The Client Hubs sidecard is gone; nav.js matches.
      build 2026-10-22: Client Hubs sidecard (Ovation Hub at /ovation-hub/ with its own passcode for Ovation staff and porters; Ovation Review Queue, team passcode). Same links in nav.js.
      build 2026-09-15: the WHOLE portal is now behind the team passcode, not just the Team Area.
      The hub cards are no longer public, so nobody outside the team can see that the Ops, Sales and
@@ -137,6 +138,23 @@ footer a:hover{text-decoration:underline}
 .sidecard a.lnk:last-child{border-bottom:none}
 .sidecard a.lnk:hover{color:var(--cw-red)}
 .sidecard.dbis{border-top-color:var(--cw-red)}
+/* G.O.A.T. of the Month (build 2026-11-20). Results live here on the Team Portal, nominations stay on the Vendor Hub. */
+.goat{background:var(--cw-black);color:#fff;border-radius:12px;padding:20px 22px;margin:0 0 18px;display:flex;gap:22px;align-items:center;box-shadow:0 2px 8px rgba(45,42,38,.12);border-bottom:4px solid var(--cw-gold)}
+.goat .gm{flex:none;width:64px;height:auto;display:block}
+.goat .gbody{flex:1;min-width:0}
+.goat .ghd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.goat .ghd h3{font-size:1.05rem;font-weight:700;color:#fff}
+.goat .ghd .sub{font-size:12px;color:#bdb9b3;text-transform:uppercase;letter-spacing:.08em}
+.goat .gcols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.goat .gw{background:rgba(255,255,255,.06);border-left:4px solid var(--cw-red);border-radius:8px;padding:10px 14px;min-height:74px}
+.goat .gw .gr{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--cw-gold)}
+.goat .gw .gn{font-size:1.05rem;font-weight:700;margin-top:2px}
+.goat .gw .gy{font-size:12.5px;color:#d8d5d1;margin-top:3px}
+.goat .gw .gp{font-size:12px;color:#9e9a94;margin-top:6px}
+.goat .gfoot{margin-top:10px;font-size:12.5px}
+.goat .gfoot a{color:var(--cw-gold);font-weight:700;text-decoration:none}
+.goat .gfoot a:hover{text-decoration:underline}
+@media(max-width:700px){.goat{flex-direction:column;align-items:flex-start}.goat .gcols{grid-template-columns:1fr}.goat .gm{width:48px}}
 @media(max-width:820px){.teamgrid{grid-template-columns:1fr}}
 @media(max-width:640px){.hero h1{font-size:1.6rem}}
 
@@ -262,6 +280,14 @@ footer a:hover{text-decoration:underline}
 <div class="tz-head"><span class="accent"></span><h2>Team Area</h2>
 <span class="sub">Team Wall, team links, and building sheets</span></div>
 
+<section class="goat" id="goat">
+<img class="gm" src="goat-medal.jpg" alt="G.O.A.T. medal" width="64" height="101">
+<div class="gbody">
+<div class="ghd"><h3>G.O.A.T. of the Month</h3><span class="sub" id="goatWhen">Greatest of All Time</span></div>
+<div class="gcols" id="goatCols"><div class="gw"><div class="gr">Las Vegas</div><div class="gy">Loading...</div></div><div class="gw"><div class="gr">Northern Nevada</div><div class="gy">Loading...</div></div></div>
+<div class="gfoot">Know a teammate who earned it? <a href="https://citywidelv.github.io/cw-vendor-hub/nominate.html?type=goat">Nominate a G.O.A.T. &rarr;</a></div>
+</div>
+</section>
 <div class="teamgrid" id="teamarea">
 <section class="wcard">
 <div class="whead"><h3>The Team Wall</h3>
@@ -416,7 +442,33 @@ document.getElementById("wname").addEventListener("input", function(){
 document.getElementById("cav").textContent = initials(this.value || "CW");
 });
 
+/* ---------- G.O.A.T. of the Month. Read after the gate opens, never before, so the page paints first. ---------- */
+var GOAT_LOADED = false;
+function loadGoat(){
+if(GOAT_LOADED) return; GOAT_LOADED = true;
+var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+fetch(WEBHOOK, { method:"POST", headers:{"Content-Type":"text/plain"}, body: JSON.stringify({ kind:"rec_wall" }) })
+.then(function(r){ return r.json(); })
+.then(function(r){
+var items = (r && r.ok && r.items) ? r.items.filter(function(w){ return w.type === "goat"; }) : [];
+items.sort(function(a,b){ return (b.year-a.year) || (b.month-a.month); });
+var html = "", newest = null;
+["Las Vegas","Northern Nevada"].forEach(function(region){
+var rows = items.filter(function(w){ return w.region === region; });
+var cur = rows[0], prev = rows[1];
+if(cur && (!newest || cur.year*12+cur.month > newest.year*12+newest.month)) newest = cur;
+html += '<div class="gw"><div class="gr">' + esc(region) + (cur ? ' &middot; ' + MONTHS[cur.month-1] + ' ' + cur.year : '') + '</div>' +
+(cur ? '<div class="gn">' + esc(cur.name) + '</div>' + (cur.blurb ? '<div class="gy">' + esc(cur.blurb) + '</div>' : '') +
+(prev ? '<div class="gp">' + MONTHS[prev.month-1] + ' ' + prev.year + ' &middot; ' + esc(prev.name) + '</div>' : '')
+: '<div class="gy">The first G.O.A.T. goes up soon.</div>') + '</div>';
+});
+document.getElementById("goatCols").innerHTML = html;
+if(newest) document.getElementById("goatWhen").textContent = MONTHS[newest.month-1] + " " + newest.year;
+})
+.catch(function(){ GOAT_LOADED = false; document.getElementById("goatCols").innerHTML = '<div class="gw"><div class="gy">Could not load the G.O.A.T. winners. Refresh to try again.</div></div>'; });
+}
 function unlock(r){
+loadGoat();
 wallPosts = (r && r.announcements) ? r.announcements : [];
 renderWall(wallPosts);
 var savedName = "";
@@ -431,7 +483,7 @@ and same saved sign-in as the Ops Hub, Sales Hub, and Admin Hub. The scorecard b
 here with ?next= when a browser has no saved passcode. ---------- */
 CWAuth.hubGate({ hub:"portal", kind:"auth", input:"tpc", button:"tenter", err:"terr", note:"gnote", gate:"gate", app:"app",
 onUnlock: function(pass, r){ unlock(r); if(!r) document.getElementById("wposts").innerHTML = '<div class="wempty">Loading the Wall...</div>'; },
-onValidated: function(r){ wallPosts = (r && r.announcements) ? r.announcements : []; renderWall(wallPosts); } });
+onValidated: function(r){ loadGoat(); wallPosts = (r && r.announcements) ? r.announcements : []; renderWall(wallPosts); } });
 </script>
 </body>
 </html>
