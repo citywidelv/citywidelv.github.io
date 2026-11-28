@@ -5,24 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>End of Shift | Kens Hub</title>
-<!-- build 2026-10-24: End-of-shift report, the hub version of the Ken's Foods End of Shift Checklist Jotform. The
+<!-- build 2026-11-28: Impeccable polish (shared type scale, 44px controls, drawn icons, no side stripes); look and function only, no payload change.
+     build 2026-10-24: End-of-shift report, the hub version of the Ken's Foods End of Shift Checklist Jotform. The
      shift's scheduled stops (KH.SHIFTS) each get Done? and On time? plus a reason when either is No. One photo field,
      one notes field. Saves to the phone as a draft, then kh_submit. No email on submit; it rides the digest. -->
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
 <link rel="stylesheet" href="kh.css">
 <style>
-.brands img.ovl{height:30px}
-.stop{border:1px solid var(--border);border-radius:12px;background:#fff;padding:12px 14px;margin-bottom:10px}
-.stop .t{font-size:11px;font-weight:700;color:var(--grey);text-transform:uppercase;letter-spacing:.08em}
+.stop{border:1px solid var(--border);border-radius:var(--r-card);background:#fff;padding:12px 14px;margin-bottom:10px}
+.stop .t{font-size:12px;font-weight:700;color:var(--grey);text-transform:uppercase;letter-spacing:.08em}
 .stop .w{font-size:14px;font-weight:700;line-height:1.3;margin:2px 0 8px}
 .stop .q{display:flex;align-items:center;gap:10px;margin:6px 0}
 .stop .q span{flex:1;font-size:13px;color:var(--grey)}
 .stop .q .b{display:flex;gap:6px;flex:none}
-.stop .q button{min-width:52px;min-height:40px;border-radius:8px;border:1.5px solid var(--border);background:#fff;font-family:inherit;font-weight:700;font-size:13px;color:var(--grey);cursor:pointer}
+.stop .q button{min-width:52px;min-height:44px;border-radius:var(--r-ctl);border:1.5px solid var(--border);background:#fff;font-family:inherit;font-weight:700;font-size:13px;color:var(--grey);cursor:pointer}
 .stop .q button.yes.on{background:var(--ok);border-color:var(--ok);color:#fff}
 .stop .q button.no.on{background:var(--red);border-color:var(--red);color:#fff}
-.stop.ok{border-color:#bfe3cc}
-.stop.bad{border-color:#f0c4c6;background:var(--warnbg)}
+.stop.ok{border-color:var(--okline)}
+.stop.bad{border-color:var(--warnline);background:var(--warnbg)}
 .stop textarea{min-height:60px;margin-top:6px}
 </style>
 <link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
@@ -69,7 +69,7 @@
 
 <main class="wrap hidden" id="doneWrap">
 <div class="card plain done">
-<div class="big">&#10003;</div>
+<div class="big"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
 <h2>Shift report submitted</h2>
 <p id="doneText"></p>
 <div id="donePhotos"></div>

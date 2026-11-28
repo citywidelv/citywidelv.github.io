@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Porter Desk | Kens Hub</title>
-<!-- build 2026-10-24: Porter desk for the Ken's Foods plant. Doors: area round checklist (checklist.html, also
+<!-- build 2026-11-28: Impeccable polish (shared type scale, 44px controls, drawn icons, no side stripes); look and function only, no payload change.
+     build 2026-10-24: Porter desk for the Ken's Foods plant. Doors: area round checklist (checklist.html, also
      reached by the QR code in each area with ?area=key), end-of-shift report (shift.html), emergency or maintenance
      issue (porter-report.html), messages from the plant (feed.html), past reports (history.html). The porter's name
      is remembered on the phone. No fetch on load. -->
@@ -14,15 +15,14 @@
 <style>
 .tiles{grid-template-columns:1fr}
 .tile{flex-direction:row;align-items:center;gap:14px;min-height:0;padding:16px 18px}
-.tile .ic{flex:none;width:44px;height:44px;border-radius:12px;background:var(--ov-cream);display:flex;align-items:center;justify-content:center;font-size:22px}
+.tile .ic{flex:none;width:44px;height:44px;border-radius:var(--r-card);background:var(--ov-cream);display:flex;align-items:center;justify-content:center}
 .tile .t{flex:1;min-width:0}
-.tile h2{font-size:1.05rem;margin-bottom:2px}
+.tile h2{font-size:var(--fs-h2);margin-bottom:2px}
 .tile p{margin:0}
 .tile .go{margin:0;flex:none;font-size:20px}
 .tile.em{border-top-color:var(--red);background:var(--warnbg)}
 .tile.em .ic{background:#fff;color:var(--red)}
 .tile.em h2{color:var(--red)}
-.brands img.ovl{height:30px}
 .shiftline{font-size:13px;color:var(--grey);margin-top:4px}
 .shiftline b{color:var(--black)}
 </style>
@@ -49,27 +49,27 @@
 
 <div class="tiles">
 <a class="tile" href="checklist.html">
-<div class="ic">&#9745;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="m8 12.2 2.8 2.8L16.5 9"/></svg></div>
 <div class="t"><h2>Area checklist / Lista por área</h2><p>Log the round you just finished. Scan the QR code in the area, or pick the area here.</p></div>
 <div class="go">&rarr;</div>
 </a>
 <a class="tile olive" href="shift.html">
-<div class="ic">&#128337;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></div>
 <div class="t"><h2>End of shift / Fin de turno</h2><p>Each scheduled stop: done, on time, and why if not. Submit before you leave.</p></div>
 <div class="go">&rarr;</div>
 </a>
 <a class="tile em" href="porter-report.html">
-<div class="ic">&#9888;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.5"/><path d="M12 17h.01"/></svg></div>
 <div class="t"><h2>Emergency or maintenance issue</h2><p>Something dangerous, or something broken. Take a photo and send it. City Wide gets it right away.</p></div>
 <div class="go">&rarr;</div>
 </a>
 <a class="tile olive" href="feed.html">
-<div class="ic">&#128172;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v10.5H9.5L4.5 20z"/><path d="M8 9.5h8M8 12.5h5"/></svg></div>
 <div class="t"><h2>Messages from the plant</h2><p>Requests, concerns and compliments Ken's Foods sent in. City Wide handles the follow-up; this is so you know.</p></div>
 <div class="go">&rarr;</div>
 </a>
 <a class="tile black" href="history.html">
-<div class="ic">&#128196;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M9.5 13h5M9.5 16.5h5"/></svg></div>
 <div class="t"><h2>Past reports</h2><p>Every round and end-of-shift report logged at the plant.</p></div>
 <div class="go">&rarr;</div>
 </a>

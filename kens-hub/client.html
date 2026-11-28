@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Ken's Foods Staff | Kens Hub</title>
-<!-- build 2026-10-24: client landing. Two doors: the report history (history.html) and a message to City Wide (report.html).
+<!-- build 2026-11-28: Impeccable polish (shared type scale, 44px controls, drawn icons, no side stripes); look and function only, no payload change.
+     build 2026-10-24: client landing. Two doors: the report history (history.html) and a message to City Wide (report.html).
      Client passcode (KH.require). No fetch on load. -->
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
 <link rel="stylesheet" href="kh.css">
 <style>
 .tiles{grid-template-columns:1fr}
 .tile{flex-direction:row;align-items:center;gap:14px;min-height:0;padding:16px 18px}
-.tile .ic{flex:none;width:44px;height:44px;border-radius:12px;background:var(--ov-cream);display:flex;align-items:center;justify-content:center;font-size:22px}
+.tile .ic{flex:none;width:44px;height:44px;border-radius:var(--r-card);background:var(--ov-cream);display:flex;align-items:center;justify-content:center}
 .tile .t{flex:1;min-width:0}
-.tile h2{font-size:1.05rem;margin-bottom:2px}
+.tile h2{font-size:var(--fs-h2);margin-bottom:2px}
 .tile p{margin:0}
 .tile .go{margin:0;flex:none;font-size:20px}
-.brands img.ovl{height:30px}
 </style>
 <link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
 </head>
@@ -36,12 +36,12 @@
 
 <div class="tiles">
 <a class="tile olive" href="history.html">
-<div class="ic">&#128197;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
 <div class="t"><h2>Report history</h2><p>Every area round and end-of-shift report, three shifts a day. Open any one for the task-by-task detail and photos.</p></div>
 <div class="go">&rarr;</div>
 </a>
 <a class="tile" href="report.html">
-<div class="ic">&#128172;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v10.5H9.5L4.5 20z"/><path d="M8 9.5h8M8 12.5h5"/></svg></div>
 <div class="t"><h2>Tell City Wide something</h2><p>A compliment, something that needs attention, a spill, or a request for extra work. City Wide gets it right away.</p></div>
 <div class="go">&rarr;</div>
 </a>

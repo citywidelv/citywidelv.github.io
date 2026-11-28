@@ -5,32 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>City Wide Review | Kens Hub</title>
-<!-- build 2026-10-24, gate rebuilt 2026-11-02: the City Wide side of the Kens Hub. Team passcode typed on this page every browser
+<!-- build 2026-11-28: Impeccable polish (shared type scale, 44px controls, drawn icons, no side stripes); look and function only, no payload change.
+     build 2026-10-24, gate rebuilt 2026-11-02: the City Wide side of the Kens Hub. Team passcode typed on this page every browser
      session (KH.teamGate, sessionStorage only), never the device Ops Hub unlock; the backend
      checks it against KH_TEAM_PASSCODE on the CW Kens Hub Backend. No approval queue: this page is the digest
      settings (Config tab), send-now buttons, the links into the history, and notes / status on one item (?id=). -->
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
 <link rel="stylesheet" href="kh.css">
 <style>
-.brands img.ovl{height:30px}
 .cfg{display:grid;grid-template-columns:1fr;gap:10px}
 .cfg .k{font-size:12px;font-weight:700}
 .cfg .w{font-size:12px;color:var(--grey);margin-top:3px}
 .cfg .r{display:flex;gap:8px;align-items:flex-start}
 .cfg .r input{flex:1}
 .cfg .r .btn{width:auto;min-height:46px}
-.switch{display:flex;align-items:center;gap:12px;background:var(--warnbg);border:1px solid #f0c4c6;border-left:4px solid var(--red);border-radius:10px;padding:12px}
+.switch{display:flex;align-items:center;gap:12px;background:var(--warnbg);border:1px solid var(--warnline);border-radius:var(--r-card);padding:12px}
 .switch b{flex:1;font-size:13px}
-.out{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:var(--light);border-radius:8px;padding:10px;white-space:pre-wrap;margin-top:8px}
+.out{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:var(--light);border-radius:var(--r-ctl);padding:10px;white-space:pre-wrap;margin-top:8px}
 .links a.lnk{display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:700;color:var(--black);text-decoration:none;border-bottom:1px solid var(--light)}
 .links a.lnk:last-child{border-bottom:0}
-.who .grp{border:1px solid var(--light);border-radius:10px;padding:12px;margin:0 0 12px}
+.who .grp{border:1px solid var(--light);border-radius:var(--r-card);padding:12px;margin:0 0 12px}
 .who .grp h3{margin:0 0 4px;font-size:14px}
 .who .grp .w{font-size:12px;color:var(--grey);margin:0 0 8px;line-height:1.45}
 .who textarea{min-height:0;font-size:16px;line-height:1.5;resize:vertical}
 .who label{display:block;font-size:12px;font-weight:700;margin:8px 0 4px}
-.who .stat{font-size:13px;line-height:1.5;margin:0 0 12px;padding:10px 12px;border-radius:8px;background:var(--light)}
-.who .stat.held{background:#FFF8E1;border-left:4px solid #E5B423}
+.who .stat{font-size:13px;line-height:1.5;margin:0 0 12px;padding:10px 12px;border-radius:var(--r-card);background:var(--light)}
+.who .stat.held{background:var(--holdbg);border:1px solid var(--holdline)}
 </style>
 <link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
 </head>
@@ -42,7 +42,7 @@
 <h3>City Wide staff only</h3>
 <div class="for">Kens Hub</div>
 <p>Enter the City Wide team passcode. It is asked again each time the browser is reopened.</p>
-<input type="password" id="pc" placeholder="Team passcode" autocomplete="off">
+<label for="pc">Team passcode</label><input type="password" id="pc" placeholder="Team passcode" autocomplete="off">
 <button class="btn" id="enter">Enter</button>
 <div class="err" id="err"></div>
 <div class="hint"><a href="index.html">&larr; Back to the Kens Hub</a></div>

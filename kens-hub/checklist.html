@@ -5,24 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Area Checklist | Kens Hub</title>
-<!-- build 2026-10-24: Area round checklist, the hub version of the Ken's Foods Area Cleaning Checklist (Detailed)
+<!-- build 2026-11-28: Impeccable polish (shared type scale, 44px controls, drawn icons, no side stripes); look and function only, no payload change.
+     build 2026-10-24: Area round checklist, the hub version of the Ken's Foods Area Cleaning Checklist (Detailed)
      Jotform. ?area=<key> (the QR code in each area) locks the area; otherwise the porter picks it. Every task is
      Yes / No, the thorough round adds the DAILY tasks, weekly / monthly tasks are ticked only when done. Saves to
      the phone as the porter works, then kind kh_submit + kh_photo_put. No email on submit; it rides the digest. -->
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
 <link rel="stylesheet" href="kh.css">
 <style>
-.brands img.ovl{height:30px}
 .yn{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--light);min-height:52px}
 .yn:last-child{border-bottom:0}
 .yn .q{flex:1;font-size:14px;line-height:1.35}
 .yn .q small{display:block;color:var(--grey);font-size:12px;margin-top:2px}
 .yn .b{display:flex;gap:6px;flex:none}
-.yn .b button{min-width:52px;min-height:40px;border-radius:8px;border:1.5px solid var(--border);background:#fff;font-family:inherit;font-weight:700;font-size:13px;color:var(--grey);cursor:pointer}
+.yn .b button{min-width:52px;min-height:44px;border-radius:var(--r-ctl);border:1.5px solid var(--border);background:#fff;font-family:inherit;font-weight:700;font-size:13px;color:var(--grey);cursor:pointer}
 .yn .b button.yes.on{background:var(--ok);border-color:var(--ok);color:#fff}
 .yn .b button.no.on{background:var(--red);border-color:var(--red);color:#fff}
-.grp{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--grey);margin:14px 0 4px;display:flex;align-items:center;gap:10px}
-.grp .all{margin-left:auto;font-size:12px;text-transform:none;letter-spacing:0;font-weight:700;color:var(--red);background:none;border:0;cursor:pointer;font-family:inherit;min-height:32px}
+.grp{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--grey);margin:14px 0 4px;display:flex;align-items:center;gap:10px}
+.grp .all{margin-left:auto;font-size:12px;text-transform:none;letter-spacing:0;font-weight:700;color:var(--red);background:none;border:0;cursor:pointer;font-family:inherit;min-height:44px}
 .lock{font-size:13px;color:var(--grey)}
 .lock b{color:var(--black);font-size:15px}
 .closed{font-size:12px;color:var(--red);font-weight:700}
@@ -78,7 +78,7 @@
 
 <main class="wrap hidden" id="doneWrap">
 <div class="card plain done">
-<div class="big">&#10003;</div>
+<div class="big"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
 <h2>Round logged</h2>
 <p id="doneText"></p>
 <div id="donePhotos"></div>

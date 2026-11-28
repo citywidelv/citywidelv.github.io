@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Manager Desk | Kens Hub</title>
-<!-- build 2026-10-23: Manager Desk for the porter vendor's site manager. Own passcode (script property
+<!-- build 2026-11-28: Impeccable polish (shared type scale, 44px controls, drawn icons, no side stripes); look and function only, no payload change.
+     build 2026-10-23: Manager Desk for the porter vendor's site manager. Own passcode (script property
      KH_MGR_PASSCODE, kind kh_mgr_auth, localStorage cwKensMgrPass). Doors (no approval step, TJ Oct 24 2026):
      porters' daily checklists, read every report and request, request porter supplies, request building
      supplies. The manager never sees Ken's Foods contact details and never sends anything to the plant.
@@ -16,7 +17,7 @@
 .tiles{grid-template-columns:1fr 1fr}
 @media(max-width:600px){.tiles{grid-template-columns:1fr}}
 .tile{min-height:0;padding:18px}
-.tile .ic{width:44px;height:44px;border-radius:12px;background:var(--ov-cream);display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:10px}
+.tile .ic{width:44px;height:44px;border-radius:var(--r-card);background:var(--ov-cream);display:flex;align-items:center;justify-content:center;margin-bottom:10px}
 .tile.black .ic{background:#efeeec}
 .rules{font-size:13px;color:var(--grey);line-height:1.55}
 .rules b{color:var(--black)}
@@ -33,7 +34,7 @@
 <h3>Manager Desk</h3>
 <div class="for">Ken's Foods porter program, 3 shifts a day</div>
 <p>Enter the Manager Desk passcode City Wide gave you. This device stays signed in.</p>
-<input type="password" id="pc" placeholder="Passcode" autocomplete="current-password" autofocus>
+<label for="pc">Passcode</label><input type="password" id="pc" placeholder="Passcode" autocomplete="current-password" autofocus>
 <button class="btn" id="enter">Enter</button>
 <div class="err" id="err"></div>
 <div class="hint">Need the passcode? Ask your City Wide Facility Solutions Manager or call 702-483-1874.</div>
@@ -61,25 +62,25 @@
 
 <div class="tiles">
 <a class="tile" href="history.html">
-<div class="ic">&#9745;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="m8 12.2 2.8 2.8L16.5 9"/></svg></div>
 <h2>Rounds and shift reports</h2>
 <p>Every area round and end-of-shift report the porters log, three shifts a day, with the task-by-task detail and photos.</p>
 <div class="go">Open the history &rarr;</div>
 </a>
 <a class="tile olive" href="history.html">
-<div class="ic">&#128172;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v10.5H9.5L4.5 20z"/><path d="M8 9.5h8M8 12.5h5"/></svg></div>
 <h2>Messages and requests</h2>
 <p>What Ken's Foods sent in, porter emergencies and maintenance issues, and your own supply requests. Filter the history by Messages.</p>
 <div class="go">Read messages &rarr;</div>
 </a>
 <a class="tile black" href="manager-supplies.html?t=porter">
-<div class="ic">&#129529;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 8 12 4l8.5 4v9L12 21l-8.5-4z"/><path d="M3.5 8 12 12l8.5-4M12 12v9"/></svg></div>
 <h2>Request porter supplies</h2>
 <p>Chemicals, cloths, mop heads, liners, gloves, cart parts. Tick what the crew is low on and send it to City Wide.</p>
 <div class="go">Request supplies &rarr;</div>
 </a>
 <a class="tile black" href="manager-supplies.html?t=building">
-<div class="ic">&#129531;</div>
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><ellipse cx="9" cy="7" rx="5" ry="2.5"/><path d="M4 7v9.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V7"/><path d="M14 10.5h5.5v7H14"/></svg></div>
 <h2>Request building supplies</h2>
 <p>Paper towels, toilet paper, soap, liners, air care. Tell City Wide which area of the plant is running low.</p>
 <div class="go">Report the plant low &rarr;</div>

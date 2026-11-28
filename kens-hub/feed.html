@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Messages from the plant | Kens Hub</title>
-<!-- build 2026-10-22: porter view of Ken's Foods reports and requests. The backend (kh_feed / kh_feed_get /
+<!-- build 2026-11-28: Impeccable polish (shared type scale, 44px controls, drawn icons, no side stripes); look and function only, no payload change.
+     build 2026-10-22: porter view of Ken's Foods reports and requests. The backend (kh_feed / kh_feed_get /
      kh_feed_photo) strips who sent it, their role, phone, email and City Wide's internal notes before anything
      reaches this page. Porters read; they do not reply here. Last list is cached on the phone and painted first. -->
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
@@ -14,9 +15,9 @@
 .filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .filters select{flex:1;min-width:180px}
 .filters .btn{width:auto}
-.msg{display:block;width:100%;text-align:left;background:var(--white);border:1px solid var(--ov-border);border-left:5px solid var(--ov-olive);border-radius:12px;padding:14px 16px;margin-bottom:10px;cursor:pointer;font-family:inherit;color:var(--black);box-shadow:0 2px 8px rgba(63,58,31,.05)}
-.msg.req{border-left-color:var(--red)}
-.msg.urgent{border-left-color:var(--red);background:#fffaf9}
+.msg{display:block;width:100%;text-align:left;background:var(--white);border:1px solid var(--ov-border);border-radius:var(--r-card);padding:14px 16px;margin-bottom:10px;cursor:pointer;font-family:inherit;color:var(--black);box-shadow:0 2px 8px rgba(63,58,31,.05)}
+.msg.req{border-color:var(--warnline)}
+.msg.urgent{border-color:var(--red);background:#fffaf9}
 .msg .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--grey);margin-bottom:4px}
 .msg .top b{color:var(--black)}
 .msg .cat{font-size:15px;font-weight:700}
@@ -30,12 +31,12 @@
 .detail dd{font-weight:700}
 @media(max-width:480px){.detail dl{grid-template-columns:1fr}.detail dt{margin-top:6px}}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:10px}
-.ph{aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--light);border:1px solid var(--border);position:relative;cursor:zoom-in}
+.ph{aspect-ratio:1;border-radius:var(--r-ctl);overflow:hidden;background:var(--light);border:1px solid var(--border);position:relative;cursor:zoom-in}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
-.ph .ld{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--grey)}
+.ph .ld{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--grey)}
 .light{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:60;cursor:zoom-out}
-.light img{max-width:96vw;max-height:94vh;border-radius:6px}
-.empty{padding:28px 16px;text-align:center;color:var(--grey);font-size:14px;background:var(--white);border:1px dashed var(--ov-border);border-radius:12px}
+.light img{max-width:96vw;max-height:94vh;border-radius:var(--r-ctl)}
+.empty{padding:28px 16px;text-align:center;color:var(--grey);font-size:14px;background:var(--white);border:1px dashed var(--ov-border);border-radius:var(--r-card)}
 </style>
 <link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
 </head>
