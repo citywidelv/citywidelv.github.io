@@ -8,7 +8,7 @@
 <!-- build 2026-12-09: BOXABL Hub, cloned from the Kens Hub pattern. Backend: CW Boxabl Hub Backend (bx_ kinds). -->
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="https://citywidelv.github.io/cw-ops-desk/apple-touch-icon.png">
-<link rel="stylesheet" href="bx.css?v=20261209b">
+<link rel="stylesheet" href="bx.css?v=20261209c">
 <link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
 </head>
 <body>
@@ -36,6 +36,9 @@
 <p class="lead">One check at each factory every hour, filed from that factory. Tap a factory to open its door report.</p>
 <div class="doors3" id="facs"><div class="skel" style="height:170px"></div><div class="skel" style="height:170px"></div><div class="skel" style="height:170px"></div></div>
 <div class="err" id="boarderr" role="alert"></div>
+<section class="card" id="misscard" style="margin-top:16px"><h2>Missed door checks</h2>
+<p class="sub">Every hour with no door report shows here. For each night, tell City Wide what happened. BOXABL sees the missed hours on its board, so an explanation matters.</p>
+<div id="misslist"><div class="skel"></div></div></section>
 <div class="cols">
 <section class="card olive"><h2>Messages from BOXABL</h2><div class="list" id="feed"><div class="empty">Loading.</div></div></section>
 <section class="card"><h2>Report an incident</h2>
@@ -53,7 +56,7 @@
 </main>
 <footer class="foot"><div class="brands"><img class="cw" src="https://emailer.emfluence.com/clients/citywide/uploadedfiles/signature_logo.png" alt="City Wide Facility Solutions"></div><span class="line">Security services for BOXABL, 5345 E North Belt Rd, North Las Vegas</span><span class="line">City Wide Facility Solutions Las Vegas. <a href="tel:7024831874">702-483-1874</a>. <a href="#" id="signout">Sign out</a></span></footer>
 </div>
-<script src="bx.js?v=20261209b"></script>
+<script src="bx.js?v=20261209c"></script>
 <script>
 {
 const $ = BX.$;
@@ -65,7 +68,7 @@ function facs(b){
     const lastOver = [...f.cells].reverse().find(c => c.over);
     const late = lastOver && !lastOver.checks.length && b.night === b.current;
     const cur = f.cells.find(c => !c.over);
-    const due = b.night !== b.current ? "Patrol not running" : late ? "Late, " + lastOver.label + " missed" : cur ? (cur.checks.length ? "Done for " + cur.label : "Due this hour, " + cur.label) : "Patrol complete";
+    const due = b.night !== b.current ? "Next patrol starts soon" : late ? "Late, " + lastOver.label + " missed" : cur ? (cur.checks.length ? "Done for " + cur.label : "Due this hour, " + cur.label) : "Patrol complete, next starts 5:30";
     return '<div class="fac' + (late ? ' late' : '') + '"><h2>' + BX.esc(f.name) + '</h2><div class="due">' + BX.esc(due) + '</div><span class="kv">Last check <b>' + BX.esc(f.last || "none yet") + '</b>, ' + done + ' this patrol</span>' +
       '<div class="sides">' + meta.sides.map(s => '<span>' + s + '</span>').join("") + '</div><a class="btn" href="' + BX.esc(f.url) + '" target="_blank" rel="noopener">Open ' + BX.esc(f.name) + ' report</a></div>';
   }).join("");
@@ -73,10 +76,37 @@ function facs(b){
 function load(){
   const c = BX.cachedBoard(""); if(c) facs(c);
   BX.loadBoard("").then(facs).catch(() => { $("boarderr").textContent = "Could not load the patrol status. The door report buttons still work."; if(!c) facs({ night:"", current:"x", factories:Object.keys(BX.FORMS).map(k => ({ key:k, name:BX.FORMS[k].name, url:BX.FORMS[k].url, cells:[], last:"" })) }); });
+  misses();
   BX.call("bx_feed").then(r => {
     $("feed").innerHTML = BX.listHtml(r && r.items, "No messages from BOXABL.", i => '<div class="it"><span>' + (i.category ? '<b>' + BX.esc(i.category) + '.</b> ' : '') + BX.esc(i.message) + '</span><span class="t">' + BX.esc(BX.ago(i.when)) + '</span></div>');
   }).catch(() => { $("feed").innerHTML = '<div class="empty">Could not load messages.</div>'; });
 }
+function misses(){
+  BX.call("bx_misses").then(r => {
+    if(!r || !r.ok) throw 0;
+    const by = {}; r.misses.forEach(m => { (by[m.night] = by[m.night] || { label:m.label, items:[] }).items.push(m); });
+    const nights = Object.keys(by).sort().reverse();
+    const open = nights.filter(n => by[n].items.some(m => !m.note)), done = nights.filter(n => !by[n].items.some(m => !m.note));
+    if(!nights.length){ $("misslist").innerHTML = '<div class="list"><div class="empty">No missed door checks. Nice work.</div></div>'; return; }
+    const block = (n, form) => { const g = by[n]; const hrs = g.items.map(m => '<span class="pill new">' + BX.esc(m.factory + " " + m.hour) + '</span>').join(" ");
+      return '<div class="qrow"><div class="tx"><b>' + BX.esc(g.label) + '</b>, ' + g.items.length + ' missed ' + (g.items.length === 1 ? "hour" : "hours") + '<div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap">' + hrs + '</div>' +
+        (form ? '<div class="field"><label for="why_' + n + '">What happened</label><textarea id="why_' + n + '"></textarea></div><div class="field"><label for="who_' + n + '">Your name</label><input type="text" id="who_' + n + '" autocomplete="name"></div><button class="btn sm" type="button" data-night="' + n + '">Send explanation</button><div class="err" id="st_' + n + '" role="status"></div>'
+              : '<small>Explained' + (g.items[0].by ? ' by ' + BX.esc(g.items[0].by) : '') + '. ' + BX.esc(g.items[0].note) + '</small>') + '</div></div>'; };
+    $("misslist").innerHTML = open.map(n => block(n, true)).join("") + (done.length ? '<details style="margin-top:10px"><summary class="sub">Already explained (' + done.length + ')</summary>' + done.map(n => block(n, false)).join("") + '</details>' : '');
+    window.__missBy = by;
+  }).catch(() => { $("misslist").innerHTML = '<div class="list"><div class="empty">Could not load missed checks. Refresh the page.</div></div>'; });
+}
+$("misslist").addEventListener("click", e => {
+  const b = e.target.closest("button[data-night]"); if(!b) return;
+  const n = b.dataset.night, note = $("why_" + n).value.trim();
+  if(!note){ $("st_" + n).textContent = "Write what happened first."; $("why_" + n).focus(); return; }
+  b.disabled = true; b.textContent = "Sending";
+  const items = window.__missBy[n].items.filter(m => !m.note).map(m => ({ factory:m.factory, hour:m.hour }));
+  BX.call("bx_explain", { night:n, note, name:$("who_" + n).value.trim(), items }).then(r => {
+    if(!r || !r.ok) throw new Error(r && r.error);
+    $("st_" + n).textContent = "Sent. Thank you."; setTimeout(misses, 1200);
+  }).catch(err => { b.disabled = false; b.textContent = "Send explanation"; $("st_" + n).textContent = (err && err.message) || "Not sent. Try again."; });
+});
 BX.gate({ allow:["guard","team"], onOpen(){ load(); setInterval(load, 5 * 60 * 1000); } });
 $("incform").addEventListener("submit", e => {
   e.preventDefault();

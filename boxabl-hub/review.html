@@ -8,7 +8,7 @@
 <!-- build 2026-12-09: BOXABL Hub, cloned from the Kens Hub pattern. Backend: CW Boxabl Hub Backend (bx_ kinds). -->
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="https://citywidelv.github.io/cw-ops-desk/apple-touch-icon.png">
-<link rel="stylesheet" href="bx.css?v=20261209b">
+<link rel="stylesheet" href="bx.css?v=20261209c">
 <link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
 </head>
 <body>
@@ -36,7 +36,7 @@
 <p class="lead">Everything from BOXABL and the guards in one place. Nothing here needs an action. Open the patrol board for the hour by hour checks.</p>
 <p><a class="btn ghost sm" href="board.html">Open the patrol board</a> <a class="btn ghost sm" href="guard.html">Open the guard desk</a></p>
 <div class="cols">
-<section class="card"><h2>Missed hours</h2><p class="sub">Logged by the 6 AM summary each morning.</p><div class="list" id="misses"><div class="skel"></div></div></section>
+<section class="card"><h2>Missed hours</h2><p class="sub">Every hour with no door report, with the guard vendor's explanation once they send one.</p><div class="list" id="misses"><div class="skel"></div></div></section>
 <section class="card olive"><h2>Messages and incidents</h2><p class="sub">BOXABL messages and guard incident reports, newest first.</p><div class="list" id="reports"><div class="skel"></div></div></section>
 </div>
 <div class="err" id="qerr" role="alert"></div>
@@ -51,15 +51,18 @@
 </main>
 <footer class="foot"><div class="brands"><img class="cw" src="https://emailer.emfluence.com/clients/citywide/uploadedfiles/signature_logo.png" alt="City Wide Facility Solutions"></div><span class="line">Security services for BOXABL, 5345 E North Belt Rd, North Las Vegas</span><span class="line">City Wide Facility Solutions Las Vegas. <a href="tel:7024831874">702-483-1874</a>. <a href="#" id="signout">Sign out</a></span></footer>
 </div>
-<script src="bx.js?v=20261209b"></script>
+<script src="bx.js?v=20261209c"></script>
 <script>
 {
 const $ = BX.$, esc = BX.esc;
 let cfgLoaded = false;
 function q(){
+  BX.call("bx_misses").then(r => {
+    if(!r || !r.ok) throw 0;
+    $("misses").innerHTML = BX.listHtml(r.misses, "No missed hours.", m => '<div class="it"><span>' + esc(m.factory + ", " + m.hour) + (m.note ? '<br><small class="sub">Vendor: ' + esc(m.note) + (m.by ? " (" + esc(m.by) + ")" : "") + '</small>' : '<br><small class="sub">No explanation yet</small>') + '</span><span class="t">' + esc(m.label) + '</span></div>');
+  }).catch(() => { $("misses").innerHTML = '<div class="empty">Could not load.</div>'; });
   BX.call("bx_queue").then(r => {
     if(!r || !r.ok) throw 0;
-    $("misses").innerHTML = BX.listHtml(r.misses, "No missed hours logged yet.", m => '<div class="it"><span>' + esc(m.factory + ", " + m.hour) + '</span><span class="t">night of ' + esc(m.night) + '</span></div>');
     $("reports").innerHTML = BX.listHtml(r.reports, "No messages or incidents yet.", x => '<div class="it"><span><span class="pill ' + (x.kind === "incident" ? "new" : "reviewed") + '">' + (x.kind === "incident" ? "Guard incident" : "BOXABL") + '</span> ' + esc((x.category && x.category !== "Incident" ? x.category + ". " : "") + (x.factory ? x.factory + ". " : "") + x.message) + (x.name || x.urgency ? '<br><small class="sub">' + esc([x.name, x.urgency].filter(Boolean).join(", ")) + '</small>' : '') + '</span><span class="t">' + esc(BX.ago(x.created_at)) + '</span></div>');
   }).catch(() => { $("qerr").textContent = "Could not load. Refresh the page."; });
 }
