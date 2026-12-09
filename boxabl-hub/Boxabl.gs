@@ -231,7 +231,8 @@ function bxSubmit_(d, role) {
   return { ok: true, id: row.id };
 }
 function bxFeed_() { // what guards see from BOXABL: message text only, no names or contact details
-  var rows = bxRows_(bxReports_(), BX_REPORT_HEADERS).filter(function (r) { return r.kind === 'message' && r.status !== 'Closed'; });
+  var since = Date.now() - 7 * 864e5; // view-only hub: no one closes messages, so guards see the last 7 days
+  var rows = bxRows_(bxReports_(), BX_REPORT_HEADERS).filter(function (r) { return r.kind === 'message' && Date.parse(r.created_at) >= since; });
   rows = rows.slice(-15).reverse();
   return { ok: true, items: rows.map(function (r) { return { when: r.created_at, category: r.category, message: r.message }; }) };
 }
@@ -269,7 +270,7 @@ function bxNotify_(row) {
   var c = bxConfig_(), to = bxEmails_(c.report_notify);
   var who = row.kind === 'incident' ? 'Guard incident report' : 'Message from BOXABL';
   var inner = '<p style="margin:0 0 8px;"><b>' + bxEsc_(row.category || who) + '</b>' + (row.factory ? ' at ' + bxEsc_(row.factory) : '') + '</p><p style="margin:0 0 8px;white-space:pre-wrap;">' + bxEsc_(row.message) + '</p>' + (row.name ? '<p style="margin:0;color:#636466;">From ' + bxEsc_(row.name) + '</p>' : '');
-  bxMail_(to, [], who + (row.urgency && /urgent|emergency/i.test(row.urgency) ? ' (URGENT)' : '') + ': BOXABL', bxShell_(who, inner, 'Open the review queue'));
+  bxMail_(to, [], who + (row.urgency && /urgent|emergency/i.test(row.urgency) ? ' (URGENT)' : '') + ': BOXABL', bxShell_(who, inner, 'Open the BOXABL Hub'));
 }
 function bxDigestDaily() { var night = bxAddDays_(bxYmd_(new Date()), -1); bxDigest_(night, false); }
 function bxDigest_(night, dry) {
@@ -281,7 +282,7 @@ function bxDigest_(night, dry) {
   var cover = n.covered + ' of ' + n.due + ' hours covered';
   var factLine = 'Factories 1, 2 and 3. ' + n.checks + ' door checks logged. ' + (missList.length ? 'Missed: ' + missList.join(', ') + '.' : 'Every hour was checked.') + ' ' + (n.incidents.length ? n.incidents.length + ' incident' + (n.incidents.length > 1 ? 's' : '') + ' reported.' : 'No incidents. Every side read All Clear.');
   var incHtml = n.incidents.map(function (i) { return '<li>' + bxEsc_(i.factory + ', ' + i.time + '. ' + i.text) + '</li>'; }).join('');
-  var clientHtml = bxShell_('BOXABL overnight security, ' + n.label, '<p style="margin:0 0 10px;">' + bxEsc_(factLine) + '</p>' + (incHtml ? '<ul style="margin:0 0 10px;padding-left:18px;">' + incHtml + '</ul>' : '') + (missList.length ? '<p style="margin:0;">City Wide is following up on the missed ' + (missList.length > 1 ? 'hours' : 'hour') + '.</p>' : ''), 'Open the BOXABL Hub');
+  var clientHtml = bxShell_('BOXABL overnight security, ' + n.label, '<p style="margin:0 0 10px;">' + bxEsc_(factLine) + '</p>' + (incHtml ? '<ul style="margin:0 0 10px;padding-left:18px;">' + incHtml + '</ul>' : ''), 'Open the BOXABL Hub');
   var vendorHtml = bxShell_('BOXABL door checks, ' + n.label, '<p style="margin:0 0 10px;">' + bxEsc_(n.checks + ' door checks logged. ' + cover + '.') + '</p>' + (missList.length ? '<p style="margin:0 0 10px;"><b>No check at ' + bxEsc_(missList.join(', ')) + '.</b> Every factory needs one check each hour, logged from that factory.</p>' : '<p style="margin:0 0 10px;">Every hour was checked. Thank you.</p>') + (incHtml ? '<ul style="margin:0;padding-left:18px;">' + incHtml + '</ul>' : ''), 'Open the guard desk');
   var cSubj = 'BOXABL overnight security, ' + n.label + ': ' + cover;
   var vSubj = 'BOXABL door checks, ' + n.label + ': ' + (missList.length ? missList.length + ' missed ' + (missList.length > 1 ? 'hours' : 'hour') : 'all hours covered');

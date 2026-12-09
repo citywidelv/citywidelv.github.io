@@ -9,7 +9,7 @@ project (CW Boxabl Hub Backend).
 | `index.html` | everyone | any hub passcode |
 | `board.html` | BOXABL staff (and City Wide) | BOXABL passcode (`BX_PASSCODE`) |
 | `guard.html` | the guards | guard passcode (`BX_GUARD_PASSCODE`) |
-| `review.html` | City Wide | team passcode (`BX_TEAM_PASSCODE`), this browser tab only |
+| `review.html` | City Wide view (read only; settings tucked under a TJ-only fold) | team passcode (`BX_TEAM_PASSCODE`), this browser tab only |
 
 The guards keep filing the three Jotform door reports (GPS and photo). `Boxabl.gs` reads them through the Jotform
 API (script property `JF_API_KEY`) and builds the hour-by-hour patrol board: Mon to Fri 5:30 PM to 5 AM, Sat and Sun
