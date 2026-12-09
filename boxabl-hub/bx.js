@@ -110,7 +110,7 @@
   }
   function headline(b){
     if(!b.due) return "Patrol starts soon";
-    var live = b.night === b.current;
+    var live = b.night === b.current && b.factories.some(function(f){ return f.cells.some(function(c){ return !c.over; }); });
     var lead = live ? "Tonight so far: " : "";
     return lead + b.checks + " door checks, " + (b.missed ? b.missed + " " + (b.missed === 1 ? "hour" : "hours") + " missed" : "no missed hours");
   }
