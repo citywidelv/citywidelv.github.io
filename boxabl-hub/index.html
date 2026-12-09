@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Home | BOXABL Hub | City Wide Facility Solutions</title>
+<!-- build 2026-12-09: BOXABL Hub, cloned from the Kens Hub pattern. Backend: CW Boxabl Hub Backend (bx_ kinds). -->
+<link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://citywidelv.github.io/cw-ops-desk/apple-touch-icon.png">
+<link rel="stylesheet" href="bx.css">
+<style>
+.hero{position:relative;color:#fff;border-bottom:5px solid var(--red);padding:34px 0 46px;background:var(--ov-olive)}
+.hero .in{max-width:860px;margin:0 auto;padding:0 16px}
+.hero h1{color:#fff;font-size:var(--fs-hero);margin:0 0 8px;line-height:1.2}
+.hero p{color:#dfe3e8;max-width:60ch}
+.doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:-28px auto 0;max-width:860px;position:relative;z-index:2}
+.door{display:flex;flex-direction:column;gap:6px;min-height:128px;background:var(--white);border:1px solid var(--ov-border);border-radius:var(--r-card);padding:18px;text-decoration:none;color:var(--black);box-shadow:0 8px 24px rgba(20,22,26,.12)}
+.door h2{font-size:var(--fs-h1);margin:0}
+.door p{font-size:var(--fs-ui);color:var(--grey);margin:0;flex:1}
+.door .go{font-weight:700;color:var(--red)}
+.door .ic{color:var(--ov-olive)}
+@media(max-width:600px){.doors{grid-template-columns:1fr}.hero h1{font-size:var(--fs-h1)}}
+.team{margin:16px 0 0;border:1px solid var(--ov-border);border-radius:var(--r-card);background:var(--white);padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;text-decoration:none;color:var(--black)}
+.team .ico{flex:none;width:40px;height:40px;border-radius:var(--r-ctl);background:var(--warnbg);display:flex;align-items:center;justify-content:center;color:var(--red)}
+.team .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.team .tx span{font-size:var(--fs-ui);color:var(--grey)}
+.team .go{margin-left:auto;font-weight:700;color:var(--red);font-size:var(--fs-ui)}
+@media(hover:hover){.door:hover,.team:hover{border-color:var(--grey);box-shadow:var(--shadow-lift)}}
+</style>
+<link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
+</head>
+<body>
+<div class="gate hidden" id="gate">
+<div class="lockcard">
+<div class="brands"><img class="cw" src="https://emailer.emfluence.com/clients/citywide/uploadedfiles/signature_logo.png" alt="City Wide Facility Solutions"><span class="div"></span><span class="wm">BOXABL</span></div>
+<h3>BOXABL Hub</h3>
+<div class="for">City Wide Facility Solutions for BOXABL</div>
+<p>Enter the passcode City Wide gave you. This device stays signed in.</p>
+<label for="pc">Passcode</label><input type="password" id="pc" placeholder="Passcode" autocomplete="current-password" autofocus>
+<button class="btn" id="enter" type="button">Enter</button>
+<div class="err" id="err" role="alert"></div>
+<div class="hint">Need the passcode? Call City Wide at <a href="tel:7024831874">702-483-1874</a>.</div>
+</div>
+</div>
+<div id="app" class="hidden">
+<header class="top">
+<div class="bar">
+<div class="brands"><img class="cw" src="https://emailer.emfluence.com/clients/citywide/uploadedfiles/signature_logo.png" alt="City Wide Facility Solutions"><span class="div"></span><span class="wm">BOXABL</span></div>
+<div class="tag"><b>BOXABL Hub</b>Security guard program, Factories 1, 2 and 3</div>
+</div>
+</header>
+<section class="hero"><div class="in">
+<h1>Overnight security, one hour at a time</h1>
+<p>A guard checks every door at Factories 1, 2 and 3 each hour of the patrol. BOXABL staff see every check here and can tell City Wide anything. Guards see when each factory is due.</p>
+</div></section>
+<main class="wrap" style="padding-top:0">
+<div class="doors">
+<a class="door" href="board.html"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16"/></svg></span><h2>BOXABL staff</h2><p>Last night's door checks hour by hour, incidents, guard notes, and a quick message to City Wide.</p><div class="go">Open the patrol board &rarr;</div></a>
+<a class="door" href="guard.html"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 5 6v5c0 4.6 3 8.2 7 10 4-1.8 7-5.4 7-10V6z"/><path d="M12 8v5M12 16v.5"/></svg></span><h2>Guards</h2><p>Which factory is due next, the door report for each factory, messages from BOXABL, and incident reports.</p><div class="go">Open the guard desk &rarr;</div></a>
+</div>
+<div class="note info" style="margin-top:20px"><b>Something urgent right now?</b> Call City Wide Las Vegas at <a href="tel:7024831874">702-483-1874</a>. You can still log it here so there is a record.</div>
+<a class="team" href="review.html"><span class="ico ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 5 6v5c0 4.6 3 8.2 7 10 4-1.8 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4.5"/></svg></span><span class="tx"><b>City Wide staff only</b><span>Review queue, missed hours, morning email settings.</span></span><span class="go">Open review &rarr;</span></a>
+</main>
+<footer class="foot"><div class="brands"><img class="cw" src="https://emailer.emfluence.com/clients/citywide/uploadedfiles/signature_logo.png" alt="City Wide Facility Solutions"></div><span class="line">Security services for BOXABL, 5345 E North Belt Rd, North Las Vegas</span><span class="line">City Wide Facility Solutions Las Vegas. <a href="tel:7024831874">702-483-1874</a>. <a href="#" id="signout">Sign out</a></span></footer>
+</div>
+<script src="bx.js"></script>
+<script>BX.gate({ landing:true, redirect:false });document.getElementById("signout").addEventListener("click",function(e){e.preventDefault();BX.signOut();location.href="index.html";});</script>
+</body>
+</html>
