@@ -294,3 +294,6 @@ header.top .bar.wide{max-width:1180px}
 .cols{align-items:start}
 .swipe{display:none;font-size:var(--fs-cap);color:var(--grey);margin:0 0 8px}
 @media(max-width:800px){.swipe{display:block}}
+.pick{width:auto;min-height:44px;font-size:16px;padding:6px 10px;border:1px solid var(--ov-border);border-radius:var(--r-ctl);background:var(--white);color:var(--black)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.nightbar input.pick{width:auto;max-width:12em;flex:0 0 auto}

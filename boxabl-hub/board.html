@@ -35,11 +35,12 @@
 <div class="nightbar" aria-label="Choose a night">
 <button class="btn ghost sm" id="prev" type="button">&larr; Earlier night</button>
 <button class="btn ghost sm" id="next" type="button">Later night &rarr;</button>
+<label class="sr" for="pick">Pick a night</label><input type="date" id="pick" class="pick" aria-label="Pick a night">
 <button class="btn ghost sm" id="refresh" type="button">Refresh</button>
 <span class="lbl" id="nightlbl" aria-live="polite"></span>
 </div>
 <h1 id="hl">Loading the patrol</h1>
-<p class="lead" id="lead">Every hourly door check the guard logged at Factories 1, 2 and 3. Weeknights run 5:30 PM to 5 AM, weekends 5:30 AM to 5 AM.</p>
+<p class="lead" id="lead">Every hourly door check the guard logged at Factories 1, 2 and 3. Weeknights run 5:30 PM to 5 AM, weekends 5:30 AM to 5 AM. Pick any past night with the arrows or the date box. <span id="histnote"></span></p>
 <div class="figs" id="figs"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
 <div class="gridwrap"><p class="swipe">Swipe the grid for later hours.</p><div id="grid"><div class="skel" style="height:190px"></div></div>
 <div class="legend"><span><i></i>Door check logged, all sides clear</span><span><i class="m"></i>No check that hour</span><span><i class="w"></i>Not due yet</span><span>Outlined cell: end-of-shift summary</span></div></div>
@@ -73,6 +74,9 @@ function paint(b){
   const items = b.incidents.map(i => ({ bad:true, ...i })).concat(b.notes);
   $("notes").innerHTML = BX.listHtml(items, "No incidents or notes this night.", i => '<div class="it"><span>' + (i.bad ? '<span class="pill new">Incident</span> ' : '') + BX.esc(i.factory + ". " + i.text) + '</span><span class="t">' + BX.esc(i.time) + '</span></div>');
   $("next").disabled = !b.current || b.night >= b.current;
+  $("prev").disabled = !!b.first && b.night <= b.first;
+  const pk = $("pick"); pk.max = b.current || ""; pk.min = b.first || ""; pk.value = b.night;
+  $("histnote").textContent = b.first ? "History goes back to the night of " + new Date(b.first + "T12:00:00").toLocaleDateString(undefined, { month:"long", day:"numeric", year:"numeric" }) + "." : "";
 }
 function load(n, fresh){
   if(busy) return; busy = true; $("boarderr").textContent = "";
@@ -83,6 +87,7 @@ BX.gate({ allow:["client","team","guard"], onOpen(role){ load(""); } });
 $("prev").addEventListener("click", () => night && load(BX.ymdShift(night, -1)));
 $("next").addEventListener("click", () => night && load(BX.ymdShift(night, 1)));
 $("refresh").addEventListener("click", () => load(night, true));
+$("pick").addEventListener("change", e => e.target.value && load(e.target.value));
 $("msgform").addEventListener("submit", e => {
   e.preventDefault();
   const msg = $("msg").value.trim(); if(!msg){ $("msgerr").textContent = "Write a message first."; $("msg").focus(); return; }

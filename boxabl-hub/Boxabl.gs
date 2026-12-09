@@ -15,6 +15,7 @@
  *   BX_TEAM_PASSCODE   City Wide; the same team passcode every hub uses
  * JF_API_KEY: Jotform API key (tjroberts account). The three door report forms keep running; this reads them.
  *
+ * Door reports are logged to the sheet's Door Reports tab (bxSyncTick every 15 min, bxBackfill once); photos copied to Drive.
  * Kinds (doPost, JSON body, text/plain): bx_auth, bx_board, bx_submit, bx_feed, bx_queue, bx_update,
  *   bx_config, bx_config_set, bx_digest_now, bx_digest_dry.
  * Digest: bxDigestDaily 6:00 AM Pacific, last night's patrol. Two emails: BOXABL copy (client_to + client_cc) and
@@ -151,19 +152,11 @@ function bxNightFor_(now) { // the most recent night whose patrol has started
 }
 
 // ---------------------------------------------------------------- Jotform --
-function bxJfFetch_(form, sinceYmd) {
-  var key = bxProp_('JF_API_KEY'); if (!key) throw new Error('JF_API_KEY missing');
-  var filter = encodeURIComponent(JSON.stringify({ 'created_at:gt': sinceYmd + ' 00:00:00' }));
-  var url = 'https://api.jotform.com/form/' + form.id + '/submissions?apiKey=' + key + '&limit=400&orderby=created_at&filter=' + filter;
-  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('Jotform ' + r.getResponseCode());
-  var body = JSON.parse(r.getContentText()); var subs = body.content || [];
-  return subs.filter(function (s) { return String(s.status || '') === 'ACTIVE'; }).map(function (s) { return bxParse_(form, s); }).filter(function (x) { return x; });
-}
 function bxParse_(form, s) {
-  var a = s.answers || {}, o = { id: String(s.id), factory: form.key, sides: [], guard: '', at: '', end: false, summary: '', feedback: '', incident: '' };
+  var a = s.answers || {}, o = { id: String(s.id), factory: form.key, sides: [], guard: '', at: '', end: false, summary: '', feedback: '', incident: '', photos: [], jfCreated: String(s.created_at || '') };
   Object.keys(a).forEach(function (q) {
     var x = a[q] || {}, t = String(x.text || ''), ans = x.answer;
+    [].concat(ans || []).forEach(function (v) { if (typeof v === 'string' && /jotform\.com\/uploads\//.test(v)) o.photos.push(v); });
     if (/guard name/i.test(t) && ans) o.guard = [ans.first, ans.last].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
     else if (x.type === 'control_datetime' && ans && ans.datetime) o.at = String(ans.datetime);
     else if (/side\s*$/i.test(t) && x.type === 'control_radio') o.sides.push({ side: t.replace(/^.*-\s*/, '').replace(/\s*side\s*$/i, ''), v: String(ans || '') });
@@ -180,14 +173,108 @@ function bxParse_(form, s) {
   o.clear = o.sides.every(function (x) { return /all clear/i.test(x.v); });
   return o;
 }
+// --------------------------------------------------------- door report log --
+/* Every door report is copied into the "Door Reports" tab of the CW Boxabl Hub sheet (every 15 minutes, and
+   right before the current night's board is built). The board reads this log, not Jotform, so history is kept
+   even after Jotform's auto-delete removes old submissions. Photos are copied into the hub's Drive folder. */
+var BX_LOG_HEADERS = ['id', 'factory', 'at', 'guard', 'sides', 'clear', 'end', 'summary', 'feedback', 'incident', 'photos', 'drive_photos', 'jf_created', 'logged_at'];
+function bxLog_() { return bxTab_('Door Reports', BX_LOG_HEADERS); }
+function bxJfPage_(form, offset, sinceStr) {
+  var key = bxProp_('JF_API_KEY'); if (!key) throw new Error('JF_API_KEY missing');
+  var url = 'https://api.jotform.com/form/' + form.id + '/submissions?apiKey=' + key + '&limit=1000&offset=' + offset + '&orderby=created_at';
+  if (sinceStr) url += '&filter=' + encodeURIComponent(JSON.stringify({ 'created_at:gt': sinceStr }));
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Jotform ' + r.getResponseCode());
+  return JSON.parse(r.getContentText()).content || [];
+}
+function bxSync_(full) {
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return 0;
+  try {
+    var sh = bxLog_(), have = {}, last = '';
+    var n = sh.getLastRow();
+    if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) { have[String(r[0])] = 1; });
+    if (n > 1 && !full) { var jc = sh.getRange(2, 13, n - 1, 1).getValues(); jc.forEach(function (r) { var v = String(r[0]); if (v > last) last = v; }); }
+    var since = (!full && last) ? Utilities.formatDate(new Date(new Date(last.replace(' ', 'T') + 'Z').getTime() - 2 * 864e5), 'UTC', 'yyyy-MM-dd HH:mm:ss') : '';
+    var add = [];
+    BX_FORMS.forEach(function (f) {
+      for (var off = 0; off < 20000; off += 1000) {
+        var page = bxJfPage_(f, off, since);
+        page.forEach(function (s) {
+          if (have[String(s.id)] || String(s.status || '') !== 'ACTIVE') return;
+          var o = bxParse_(f, s); if (!o) return;
+          have[o.id] = 1;
+          add.push([o.id, f.key, o.at, o.guard, JSON.stringify(o.sides), o.clear, o.end, o.summary, o.feedback, o.incident, o.photos.join(' '), '', o.jfCreated, new Date().toISOString()]);
+        });
+        if (page.length < 1000) break;
+      }
+    });
+    if (add.length) {
+      sh.getRange('C:C').setNumberFormat('@'); sh.getRange('M:M').setNumberFormat('@');
+      add.sort(function (a, b) { return a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0; });
+      sh.getRange(sh.getLastRow() + 1, 1, add.length, BX_LOG_HEADERS.length).setValues(add);
+    }
+    var first = sh.getLastRow() > 1 ? String(sh.getRange(2, 3).getValue()) : '';
+    var all = sh.getLastRow() > 1 ? sh.getRange(2, 3, sh.getLastRow() - 1, 1).getValues() : [];
+    all.forEach(function (r) { var v = String(r[0]); if (v && (!first || v < first)) first = v; });
+    if (first) PropertiesService.getScriptProperties().setProperty('BX_FIRST_AT', first);
+    CacheService.getScriptCache().put('bx_synced', '1', 120);
+    return add.length;
+  } finally { lock.releaseLock(); }
+}
+function bxLogRows_(fromMs, toMs) {
+  var sh = bxLog_(), n = sh.getLastRow(); if (n < 2) return [];
+  var v = sh.getRange(2, 1, n - 1, BX_LOG_HEADERS.length).getValues(), out = [];
+  v.forEach(function (r) {
+    var at = r[2] instanceof Date ? Utilities.formatDate(r[2], BX_TZ, 'yyyy-MM-dd HH:mm:ss') : String(r[2]);
+    var m = at.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})/); if (!m) return;
+    var ms = bxLocalMs_(m[1], +m[2], +m[3]); if (ms < fromMs || ms >= toMs) return;
+    var sides = []; try { sides = JSON.parse(r[4] || '[]'); } catch (e) {}
+    out.push({ id: String(r[0]), factory: String(r[1]), ms: ms, h: +m[2], time: (+m[2] % 12 || 12) + ':' + m[3] + (+m[2] < 12 ? ' AM' : ' PM'), guard: String(r[3]), sides: sides, clear: r[5] === true || r[5] === 'TRUE', end: r[6] === true || r[6] === 'TRUE', summary: String(r[7] || ''), feedback: String(r[8] || ''), incident: String(r[9] || ''), photos: String(r[11] || r[10] || '') });
+  });
+  return out;
+}
+function bxArchivePhotos_(max) {
+  var key = bxProp_('JF_API_KEY'), folderId = bxProp_('BOXABL_FOLDER_ID'); if (!key || !folderId) return 0;
+  var root = DriveApp.getFolderById(folderId), sh = bxLog_(), n = sh.getLastRow(); if (n < 2) return 0;
+  var v = sh.getRange(2, 1, n - 1, 12).getValues(), done = 0, t0 = Date.now();
+  var sub = root.getFoldersByName('Door Report Photos'); var photosRoot = sub.hasNext() ? sub.next() : root.createFolder('Door Report Photos');
+  for (var i = v.length - 1; i >= 0 && done < max && Date.now() - t0 < 240000; i--) {
+    if (!v[i][10] || v[i][11]) continue;
+    var month = String(v[i][2]).slice(0, 7) || 'undated', mf = photosRoot.getFoldersByName(month); var folder = mf.hasNext() ? mf.next() : photosRoot.createFolder(month);
+    var links = [];
+    String(v[i][10]).split(' ').filter(Boolean).forEach(function (u, k) {
+      try {
+        var r = UrlFetchApp.fetch(u + (u.indexOf('?') < 0 ? '?' : '&') + 'apiKey=' + key, { muteHttpExceptions: true, followRedirects: true });
+        var ct = String(r.getHeaders()['Content-Type'] || '');
+        if (r.getResponseCode() === 200 && /^image\//.test(ct)) {
+          var file = folder.createFile(r.getBlob().setName(BX_FORMS.filter(function (f) { return f.key === v[i][1]; }).map(function (f) { return f.name; })[0] + ' ' + String(v[i][2]).replace(/:/g, '') + ' ' + (k + 1) + '.' + (ct.split('/')[1] || 'png')));
+          links.push(file.getUrl());
+        }
+      } catch (e) {}
+    });
+    sh.getRange(i + 2, 12).setValue(links.length ? links.join(' ') : 'none');
+    done++;
+  }
+  return done;
+}
+function bxSyncTick() { bxSync_(false); try { bxArchivePhotos_(40); } catch (e) {} }
+/* Run once from the editor: copies every door report Jotform still has into the log. */
+function bxBackfill() { Logger.log('added ' + bxSync_(true) + ', first ' + bxProp_('BX_FIRST_AT')); }
+function bxFirstNight_() {
+  var a = bxProp_('BX_FIRST_AT'); if (!a) return '';
+  var m = a.match(/^(\d{4}-\d{2}-\d{2}) (\d{2})/); if (!m) return '';
+  return +m[2] < 5 ? bxAddDays_(m[1], -1) : m[1];
+}
 function bxNightData_(ymd, fresh) {
   var ck = 'bxn_' + ymd, cache = CacheService.getScriptCache();
   if (!fresh) { var hit = cache.get(ck); if (hit) return JSON.parse(hit); }
   var slots = bxSlots_(ymd), first = slots[0], last = slots[slots.length - 1];
   var startMs = bxLocalMs_(first.day, first.h, 0) - (first.h === 17 ? 30 * 6e4 : 0), endMs = bxLocalMs_(last.day, last.h, 0) + (bxStartHour_(last.day) === 5 ? 60 : 90) * 6e4, now = Date.now();
   var out = { night: ymd, label: bxNightLabel_(ymd), hours: slots.map(function (s) { return bxHourLabel_(s.h); }), factories: [], checks: 0, missed: 0, due: 0, incidents: [], notes: [] };
+  if (endMs > now - 864e5 && !CacheService.getScriptCache().get('bx_synced')) { try { bxSync_(false); } catch (e) {} }
+  var logRows = bxLogRows_(startMs, endMs);
   BX_FORMS.forEach(function (f) {
-    var rows = bxJfFetch_(f, bxAddDays_(ymd, -1)).filter(function (r) { return r.ms >= startMs && r.ms < endMs; });
+    var rows = logRows.filter(function (r) { return r.factory === f.key; });
     rows.sort(function (a, b) { return a.ms - b.ms; });
     var cells = slots.map(function (s, i) {
       var a = bxLocalMs_(s.day, s.h, 0), b = a + 36e5;
@@ -217,6 +304,7 @@ function bxBoard_(d, role) {
   var night = /^\d{4}-\d{2}-\d{2}$/.test(String(d.night || '')) ? String(d.night) : bxNightFor_(new Date());
   var data = bxNightData_(night, !!d.fresh && role === 'team');
   data.current = bxNightFor_(new Date());
+  data.first = bxFirstNight_();
   data.role = role;
   return { ok: true, board: data };
 }
@@ -306,8 +394,11 @@ function bxLogMisses_(n) {
 /* Run once from the editor after the script properties are set. Creates the Sheet and folder and the 6 AM trigger. */
 function bxSetup() {
   bxReports_(); bxMisses_(); bxConfigTab_();
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'bxDigestDaily') ScriptApp.deleteTrigger(t); });
+  bxLog_();
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (/^(bxDigestDaily|bxSyncTick)$/.test(t.getHandlerFunction())) ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('bxDigestDaily').timeBased().atHour(6).everyDays(1).inTimezone(BX_TZ).create();
+  ScriptApp.newTrigger('bxSyncTick').timeBased().everyMinutes(15).create();
+  Logger.log('backfill added ' + bxSync_(true));
   Logger.log('Sheet ' + bxProp_('BOXABL_SHEET_ID') + ' ready, trigger set. Night now: ' + bxNightFor_(new Date()));
 }
 function bxSelfTest() { var n = bxNightData_(bxAddDays_(bxYmd_(new Date()), -1), true); Logger.log(JSON.stringify({ night: n.label, checks: n.checks, due: n.due, missed: n.missed, incidents: n.incidents.length })); }
