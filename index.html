@@ -10,7 +10,7 @@
      read from the scorecard store (kind sc_get, section platinum) after the gate opens. The FSM Scorecard Morning Refresh posts that section
      from the Power BI Contests app (Platinum Club Standings). Nothing on this page holds a number; the store does.
      build 2026-11-20: G.O.A.T. of the Month results card in the Team Area (reads rec_wall after unlock, goat plates only).
-     build 2026-10-24: Client Portals section (Ovation, Ken's Foods).
+     build 2026-12-09: Client Portals adds BOXABL (boxabl-hub). build 2026-10-24: Client Portals section (Ovation, Ken's Foods).
      build 2026-09-15: the whole portal is behind the team passcode. The gate carries one public link to the Vendor Hub. -->
 <link rel="icon" href="https://citywidelv.github.io/cw-ops-desk/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
@@ -117,6 +117,7 @@ details.how .hb a{color:var(--black);font-weight:700}
 .crow{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px 20px;align-items:center;padding:14px 0;border-top:1px solid var(--border);margin-top:12px}
 .crow+.crow{margin-top:0}
 .crow img{height:30px;width:auto;max-width:150px;object-fit:contain;display:block}
+.crow .wm{font-weight:700;letter-spacing:.06em;font-size:var(--fs-lead);color:var(--black)}
 .crow .cn{min-width:0}
 .crow .cn b{display:block;font-size:var(--fs-body)}
 .crow .cn span{font-size:var(--fs-ui);color:var(--grey)}
@@ -291,6 +292,11 @@ details.how summary:hover{color:var(--black)}
 <img src="https://citywidelv.github.io/kens-hub/kens-logo.jpg" alt="Ken's Foods">
 <div class="cn"><b>Ken's Foods Las Vegas</b><span>Porter program, 3 shifts. Porters log every round and shift report; Ken's Foods sees the history and gets a 5 PM digest.</span></div>
 <div class="cb"><a class="btn main" href="https://citywidelv.github.io/kens-hub/">Client portal</a><a class="btn" href="https://citywidelv.github.io/kens-hub/review.html">City Wide review</a><a class="btn" href="https://citywidelv.github.io/kens-hub/manager.html">Manager Desk</a></div>
+</div>
+<div class="crow">
+<span class="wm" aria-hidden="true">BOXABL</span>
+<div class="cn"><b>BOXABL</b><span>Security guard program, Factories 1, 2 and 3. Hourly door checks on one board, a 6 AM summary to BOXABL and a separate one to the guard vendor.</span></div>
+<div class="cb"><a class="btn main" href="https://citywidelv.github.io/boxabl-hub/">Client portal</a><a class="btn" href="https://citywidelv.github.io/boxabl-hub/review.html">City Wide review</a><a class="btn" href="https://citywidelv.github.io/boxabl-hub/guard.html">Guard desk</a></div>
 </div>
 </section>
 
