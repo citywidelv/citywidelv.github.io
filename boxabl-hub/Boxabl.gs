@@ -70,6 +70,8 @@ function bxDispatch(d) {
   if (k === 'bx_board') return bxBoard_(d, role);
   if (k === 'bx_submit') return bxSubmit_(d, role);
   if (k === 'bx_feed') return bxFeed_();
+  if (k === 'bx_report') return bxReport_(String(d.id || ''));
+  if (k === 'bx_photo') return bxPhoto_(String(d.id || ''), +d.k || 0);
   if (k === 'bx_misses' && role !== 'client') return bxMissList_();
   if (k === 'bx_explain' && role !== 'client') return bxExplain_(d, role);
   if (role !== 'team') return { ok: false, error: 'City Wide only' };
@@ -159,7 +161,7 @@ function bxNightFor_(now) { // the most recent night whose patrol has started
 
 // ---------------------------------------------------------------- Jotform --
 function bxParse_(form, s) {
-  var a = s.answers || {}, o = { id: String(s.id), factory: form.key, sides: [], guard: '', at: '', end: false, summary: '', feedback: '', incident: '', photos: [], jfCreated: String(s.created_at || '') };
+  var a = s.answers || {}, o = { id: String(s.id), factory: form.key, sides: [], guard: '', at: '', end: false, summary: '', feedback: '', incident: '', photos: [], jfCreated: String(s.created_at || ''), coords: '', reportType: '' };
   Object.keys(a).forEach(function (q) {
     var x = a[q] || {}, t = String(x.text || ''), ans = x.answer;
     [].concat(ans || []).forEach(function (v) { if (typeof v === 'string' && /jotform\.com\/uploads\//.test(v)) o.photos.push(v); });
@@ -170,6 +172,8 @@ function bxParse_(form, s) {
     else if (/end of shift summary/i.test(t)) o.summary = bxStr_(ans, 1000);
     else if (/general feedback/i.test(t)) o.feedback = bxStr_(ans, 1000);
     else if (/incident report/i.test(t)) o.incident = bxStr_(ans, 1000);
+    else if (/coordinates/i.test(t)) o.coords = bxStr_(ans, 200).replace(/\s*\n\s*/g, ', ');
+    else if (/report type/i.test(t)) o.reportType = bxStr_(ans, 60);
   });
   if (!o.at) return null;
   var m = o.at.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})/); if (!m) return null;
@@ -183,8 +187,12 @@ function bxParse_(form, s) {
 /* Every door report is copied into the "Door Reports" tab of the CW Boxabl Hub sheet (every 15 minutes, and
    right before the current night's board is built). The board reads this log, not Jotform, so history is kept
    even after Jotform's auto-delete removes old submissions. Photos are copied into the hub's Drive folder. */
-var BX_LOG_HEADERS = ['id', 'factory', 'at', 'guard', 'sides', 'clear', 'end', 'summary', 'feedback', 'incident', 'photos', 'drive_photos', 'jf_created', 'logged_at'];
-function bxLog_() { return bxTab_('Door Reports', BX_LOG_HEADERS); }
+var BX_LOG_HEADERS = ['id', 'factory', 'at', 'guard', 'sides', 'clear', 'end', 'summary', 'feedback', 'incident', 'photos', 'drive_photos', 'jf_created', 'logged_at', 'coords', 'report_type'];
+function bxLog_() {
+  var sh = bxTab_('Door Reports', BX_LOG_HEADERS);
+  if (sh.getLastColumn() < BX_LOG_HEADERS.length) sh.getRange(1, 1, 1, BX_LOG_HEADERS.length).setValues([BX_LOG_HEADERS]).setFontWeight('bold'); // append-only header growth
+  return sh;
+}
 function bxJfPage_(form, offset, sinceStr) {
   var key = bxProp_('JF_API_KEY'); if (!key) throw new Error('JF_API_KEY missing');
   var url = 'https://api.jotform.com/form/' + form.id + '/submissions?apiKey=' + key + '&limit=1000&offset=' + offset + '&orderby=created_at';
@@ -209,7 +217,7 @@ function bxSync_(full) {
           if (have[String(s.id)] || String(s.status || '') !== 'ACTIVE') return;
           var o = bxParse_(f, s); if (!o) return;
           have[o.id] = 1;
-          add.push([o.id, f.key, o.at, o.guard, JSON.stringify(o.sides), o.clear, o.end, o.summary, o.feedback, o.incident, o.photos.join(' '), '', o.jfCreated, new Date().toISOString()]);
+          add.push([o.id, f.key, o.at, o.guard, JSON.stringify(o.sides), o.clear, o.end, o.summary, o.feedback, o.incident, o.photos.join(' '), '', o.jfCreated, new Date().toISOString(), o.coords, o.reportType]);
         });
         if (page.length < 1000) break;
       }
@@ -235,7 +243,7 @@ function bxLogRows_(fromMs, toMs) {
     var m = at.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})/); if (!m) return;
     var ms = bxLocalMs_(m[1], +m[2], +m[3]); if (ms < fromMs || ms >= toMs) return;
     var sides = []; try { sides = JSON.parse(r[4] || '[]'); } catch (e) {}
-    out.push({ id: String(r[0]), factory: String(r[1]), ms: ms, h: +m[2], time: (+m[2] % 12 || 12) + ':' + m[3] + (+m[2] < 12 ? ' AM' : ' PM'), guard: String(r[3]), sides: sides, clear: r[5] === true || r[5] === 'TRUE', end: r[6] === true || r[6] === 'TRUE', summary: String(r[7] || ''), feedback: String(r[8] || ''), incident: String(r[9] || ''), photos: String(r[11] || r[10] || '') });
+    out.push({ id: String(r[0]), factory: String(r[1]), ms: ms, h: +m[2], time: (+m[2] % 12 || 12) + ':' + m[3] + (+m[2] < 12 ? ' AM' : ' PM'), guard: String(r[3]), sides: sides, clear: r[5] === true || r[5] === 'TRUE', end: r[6] === true || r[6] === 'TRUE', summary: String(r[7] || ''), feedback: String(r[8] || ''), incident: String(r[9] || ''), photos: String(r[11] || r[10] || ''), coords: String(r[14] || ''), reportType: String(r[15] || '') });
   });
   return out;
 }
@@ -263,7 +271,57 @@ function bxArchivePhotos_(max) {
   }
   return done;
 }
-function bxSyncTick() { bxSync_(false); try { bxArchivePhotos_(40); } catch (e) {} }
+/* Guard on duty for an hour with no report: the guard on the last report before the hour ended (any factory),
+   or, at the very start of a shift, the guard on the first report after it. */
+function bxOnDuty_(rows, a, b) {
+  var before = null, after = null;
+  rows.forEach(function (r) { if (!r.guard) return; if (r.ms < b && (!before || r.ms > before.ms)) before = r; if (r.ms >= b && (!after || r.ms < after.ms)) after = r; });
+  return (before || after || {}).guard || '';
+}
+function bxFindLog_(id) {
+  var sh = bxLog_(), n = sh.getLastRow(); if (n < 2 || !id) return null;
+  var ids = sh.getRange(2, 1, n - 1, 1).getValues();
+  for (var i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]) === id) return sh.getRange(i + 2, 1, 1, BX_LOG_HEADERS.length).getValues()[0];
+  return null;
+}
+function bxReport_(id) {
+  var r = bxFindLog_(id); if (!r) return { ok: false, error: 'Report not found.' };
+  var at = r[2] instanceof Date ? Utilities.formatDate(r[2], BX_TZ, 'yyyy-MM-dd HH:mm:ss') : String(r[2]);
+  var m = at.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/), when = at;
+  if (m) when = Utilities.formatDate(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)), 'UTC', 'EEE MMM d, yyyy') + ', ' + ((+m[4]) % 12 || 12) + ':' + m[5] + (+m[4] < 12 ? ' AM' : ' PM');
+  var sides = []; try { sides = JSON.parse(r[4] || '[]'); } catch (e) {}
+  var raw = String(r[10] || '').split(' ').filter(Boolean), drive = String(r[11] || '').split(' ').filter(function (x) { return /^https?:/.test(x); });
+  var f = BX_FORMS.filter(function (x) { return x.key === String(r[1]); })[0] || {};
+  return { ok: true, report: { id: id, factory: f.name || String(r[1]), when: when, guard: String(r[3]), sides: sides, clear: r[5] === true || r[5] === 'TRUE', end: r[6] === true || r[6] === 'TRUE', summary: String(r[7] || ''), feedback: String(r[8] || ''), incident: String(r[9] || ''), photos: Math.max(raw.length, drive.length), coords: String(r[14] || ''), reportType: String(r[15] || '') } };
+}
+function bxPhoto_(id, k) {
+  var r = bxFindLog_(id); if (!r) return { ok: false, error: 'Report not found.' };
+  var drive = String(r[11] || '').split(' ').filter(function (x) { return /^https?:/.test(x); }), raw = String(r[10] || '').split(' ').filter(Boolean), blob = null;
+  try { if (drive[k]) { var fid = (drive[k].match(/[-\w]{25,}/) || [])[0]; if (fid) blob = DriveApp.getFileById(fid).getBlob(); } } catch (e) { blob = null; }
+  if (!blob && raw[k]) {
+    var key = bxProp_('JF_API_KEY'), res = UrlFetchApp.fetch(raw[k] + (raw[k].indexOf('?') < 0 ? '?' : '&') + 'apiKey=' + key, { muteHttpExceptions: true, followRedirects: true });
+    if (res.getResponseCode() === 200 && /^image\//.test(String(res.getHeaders()['Content-Type'] || ''))) blob = res.getBlob();
+  }
+  if (!blob) return { ok: false, error: 'Photo not available.' };
+  return { ok: true, src: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+}
+/* One time: fill coordinates and report type on rows logged before those columns existed. */
+function bxFillCoords_() {
+  var sh = bxLog_(), n = sh.getLastRow(); if (n < 2) return 0;
+  var v = sh.getRange(2, 1, n - 1, 16).getValues(), need = {}, cnt = 0;
+  v.forEach(function (r, i) { if (!r[14]) need[String(r[0])] = i; });
+  if (!Object.keys(need).length) return 0;
+  BX_FORMS.forEach(function (f) {
+    for (var off = 0; off < 20000; off += 1000) {
+      var page = bxJfPage_(f, off, '');
+      page.forEach(function (s) { var i = need[String(s.id)]; if (i === undefined) return; var o = bxParse_(f, s); if (!o) return; v[i][14] = o.coords || 'none'; v[i][15] = o.reportType; cnt++; });
+      if (page.length < 1000) break;
+    }
+  });
+  sh.getRange(2, 15, v.length, 2).setValues(v.map(function (r) { return [r[14], r[15]]; }));
+  return cnt;
+}
+function bxSyncTick() { bxSync_(false); try { if (!bxProp_('BX_COORDS_DONE')) { bxFillCoords_(); PropertiesService.getScriptProperties().setProperty('BX_COORDS_DONE', '1'); } } catch (e) {} try { bxArchivePhotos_(40); } catch (e) {} }
 /* Run once from the editor: copies every door report Jotform still has into the log. */
 function bxBackfill() { Logger.log('added ' + bxSync_(true) + ', first ' + bxProp_('BX_FIRST_AT')); }
 function bxFirstNight_() {
@@ -272,7 +330,7 @@ function bxFirstNight_() {
   return +m[2] < 5 ? bxAddDays_(m[1], -1) : m[1];
 }
 function bxNightData_(ymd, fresh, preRows) {
-  var ck = 'bxn_' + ymd, cache = CacheService.getScriptCache();
+  var ck = 'bxn2_' + ymd, cache = CacheService.getScriptCache();
   if (!fresh) { var hit = cache.get(ck); if (hit) return JSON.parse(hit); }
   var slots = bxSlots_(ymd), first = slots[0], last = slots[slots.length - 1];
   var startMs = bxLocalMs_(first.day, first.h, 0) - (first.h === 17 ? 30 * 6e4 : 0), endMs = bxLocalMs_(last.day, last.h, 0) + (bxStartHour_(last.day) === 5 ? 60 : 90) * 6e4, now = Date.now();
@@ -287,17 +345,19 @@ function bxNightData_(ymd, fresh, preRows) {
       if (i === 0) a = startMs; if (i === slots.length - 1) b = endMs;
       var hits = rows.filter(function (r) { return r.ms >= a && r.ms < b; });
       var over = b <= now;
-      return { label: bxHourLabel_(s.h), over: over, checks: hits.map(function (r) { return { id: r.id, time: r.time, guard: r.guard, clear: r.clear, end: r.end, sides: r.sides }; }) };
+      return { label: bxHourLabel_(s.h), over: over, checks: hits.map(function (r) { return { id: r.id, time: r.time, guard: r.guard, clear: r.clear, end: r.end, sides: r.sides }; }), onDuty: hits.length ? '' : bxOnDuty_(logRows, a, b) };
     });
     cells.forEach(function (c) { if (c.over || c.checks.length) out.due++; if (c.over && !c.checks.length) out.missed++; });
     out.checks += rows.length;
     rows.forEach(function (r) {
-      if (r.incident || !r.clear) out.incidents.push({ factory: f.name, time: r.time, guard: r.guard, text: r.incident || 'A side was not marked All Clear.' });
-      if (r.summary || r.feedback) out.notes.push({ factory: f.name, time: r.time, guard: r.guard, text: r.summary || r.feedback, end: r.end });
+      if (r.incident || !r.clear) out.incidents.push({ id: r.id, factory: f.name, time: r.time, guard: r.guard, text: r.incident || 'A side was not marked All Clear.' });
+      if (r.summary || r.feedback) out.notes.push({ id: r.id, factory: f.name, time: r.time, guard: r.guard, text: r.summary || r.feedback, end: r.end });
     });
     out.factories.push({ key: f.key, name: f.name, url: f.url, sides: rows.length ? rows[rows.length - 1].sides.map(function (x) { return x.side; }) : [], cells: cells, last: rows.length ? rows[rows.length - 1].time : '' });
   });
   out.covered = out.due - out.missed;
+  var gs = []; logRows.slice().sort(function (a, b) { return a.ms - b.ms; }).forEach(function (r) { if (r.guard && gs.indexOf(r.guard) < 0) gs.push(r.guard); });
+  out.guards = gs;
   out.built = new Date().toISOString();
   if (!preRows) { try { cache.put(ck, JSON.stringify(out), ymd === bxNightFor_(new Date()) ? 240 : 3600); } catch (e) {} }
   return out;
@@ -320,7 +380,7 @@ function bxBoard_(d, role) {
    one was sent from the guard desk. Computed from the Door Reports log, so it covers history, not just the
    nights the 6 AM summary has run. */
 function bxMissList_() {
-  var cache = CacheService.getScriptCache(), hit = cache.get('bx_misslist');
+  var cache = CacheService.getScriptCache(), hit = cache.get('bx_misslist2');
   var list;
   if (hit) list = JSON.parse(hit);
   else {
@@ -329,9 +389,9 @@ function bxMissList_() {
     list = [];
     for (var n = cur; n >= start; n = bxAddDays_(n, -1)) {
       var d = bxNightData_(n, true, rows);
-      d.factories.forEach(function (f) { f.cells.forEach(function (c) { if (c.over && !c.checks.length) list.push({ night: n, label: d.label, factory: f.name, hour: c.label }); }); });
+      d.factories.forEach(function (f) { f.cells.forEach(function (c) { if (c.over && !c.checks.length) list.push({ night: n, label: d.label, factory: f.name, hour: c.label, onDuty: c.onDuty || '' }); }); });
     }
-    try { cache.put('bx_misslist', JSON.stringify(list), 600); } catch (e) {}
+    try { cache.put('bx_misslist2', JSON.stringify(list), 600); } catch (e) {}
   }
   var notes = {};
   bxRows_(bxMisses_(), BX_MISS_HEADERS).forEach(function (r) { if (r.vendor_note) notes[r.night + '|' + r.factory + '|' + r.hour] = { note: r.vendor_note, name: r.vendor_name, at: r.noted_at }; });

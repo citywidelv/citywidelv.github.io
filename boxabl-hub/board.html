@@ -8,7 +8,7 @@
 <!-- build 2026-12-09: BOXABL Hub, cloned from the Kens Hub pattern. Backend: CW Boxabl Hub Backend (bx_ kinds). -->
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="https://citywidelv.github.io/cw-ops-desk/apple-touch-icon.png">
-<link rel="stylesheet" href="bx.css?v=20261209c">
+<link rel="stylesheet" href="bx.css?v=20261209d">
 <link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
 </head>
 <body>
@@ -41,9 +41,11 @@
 </div>
 <h1 id="hl">Loading the patrol</h1>
 <p class="lead" id="lead">Every hourly door check the guard logged at Factories 1, 2 and 3. Weeknights run 5:30 PM to 5 AM, weekends 5:30 AM to 5 AM. Pick any past night with the arrows or the date box. <span id="histnote"></span></p>
+<p class="onduty" id="onduty"></p>
 <div class="figs" id="figs"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
 <div class="gridwrap"><p class="swipe">Swipe the grid for later hours.</p><div id="grid"><div class="skel" style="height:190px"></div></div>
-<div class="legend"><span><i></i>Door check logged, all sides clear</span><span><i class="m"></i>No check that hour</span><span><i class="w"></i>Not due yet</span><span>Outlined cell: end-of-shift summary</span></div></div>
+<div class="legend"><span>Tap any check to read the full report.</span><span><i></i>Door check logged, all sides clear</span><span><i class="m"></i>No check that hour</span><span><i class="w"></i>Not due yet</span><span>Outlined cell: end-of-shift summary</span></div></div>
+<section class="card" id="detail" hidden aria-live="polite"></section>
 <div class="err" id="boarderr" role="alert"></div>
 <div class="cols">
 <section class="card olive"><h2>Incidents and guard notes</h2><div class="list" id="notes"><div class="empty">Loading.</div></div></section>
@@ -59,7 +61,7 @@
 </main>
 <footer class="foot"><div class="brands"><img class="cw" src="https://emailer.emfluence.com/clients/citywide/uploadedfiles/signature_logo.png" alt="City Wide Facility Solutions"></div><span class="line">Security services for BOXABL, 5345 E North Belt Rd, North Las Vegas</span><span class="line">City Wide Facility Solutions Las Vegas. <a href="tel:7024831874">702-483-1874</a>. <a href="#" id="signout">Sign out</a></span></footer>
 </div>
-<script src="bx.js?v=20261209c"></script>
+<script src="bx.js?v=20261209d"></script>
 <script>
 {
 let night = "", busy = false;
@@ -72,7 +74,8 @@ function paint(b){
   $("figs").innerHTML = BX.figsHtml(b);
   $("grid").innerHTML = BX.gridHtml(b);
   const items = b.incidents.map(i => ({ bad:true, ...i })).concat(b.notes);
-  $("notes").innerHTML = BX.listHtml(items, "No incidents or notes this night.", i => '<div class="it"><span>' + (i.bad ? '<span class="pill new">Incident</span> ' : '') + BX.esc(i.factory + ". " + i.text) + '</span><span class="t">' + BX.esc(i.time) + '</span></div>');
+  $("notes").innerHTML = BX.listHtml(items, "No incidents or notes this night.", i => '<div class="it" data-id="' + BX.esc(i.id || "") + '" role="button" tabindex="0"><span>' + (i.bad ? '<span class="pill new">Incident</span> ' : '') + BX.esc(i.factory + ". " + i.text) + '<br><small class="sub">' + BX.esc(i.guard || "") + '</small></span><span class="t">' + BX.esc(i.time) + '</span></div>');
+  $("onduty").textContent = b.guards && b.guards.length ? "Guards on duty this night: " + b.guards.join(", ") + "." : "";
   $("next").disabled = !b.current || b.night >= b.current;
   $("prev").disabled = !!b.first && b.night <= b.first;
   const pk = $("pick"); pk.max = b.current || ""; pk.min = b.first || ""; pk.value = b.night;
@@ -84,6 +87,8 @@ function load(n, fresh){
   BX.loadBoard(n, fresh).then(b => { busy = false; paint(b); }).catch(() => { busy = false; $("boarderr").textContent = "Could not load the patrol. Check the connection and tap Refresh."; if(!c) $("hl").textContent = "Patrol not loaded"; });
 }
 BX.gate({ allow:["client","team","guard"], onOpen(role){ load(""); } });
+BX.wireReports($("grid"), $("detail"));
+BX.wireReports($("notes"), $("detail"));
 $("prev").addEventListener("click", () => night && load(BX.ymdShift(night, -1)));
 $("next").addEventListener("click", () => night && load(BX.ymdShift(night, 1)));
 $("refresh").addEventListener("click", () => load(night, true));

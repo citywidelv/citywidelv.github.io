@@ -90,16 +90,48 @@
       h += '<div class="f" role="rowheader">' + esc(f.name) + '<small>' + esc((FORMS[f.key] || {}).sides ? FORMS[f.key].sides.length + " sides" : "") + '</small></div>';
       f.cells.forEach(function(c){
         if(!c.checks.length){
-          h += c.over ? '<div class="cell miss" role="cell" aria-label="' + esc(f.name + " " + c.label + " missed") + '">Missed</div>'
+          h += c.over ? '<div class="cell miss" role="cell" aria-label="' + esc(f.name + " " + c.label + " missed, on duty " + (c.onDuty || "unknown")) + '">Missed' + (c.onDuty ? '<span class="who">' + esc(short(c.onDuty)) + '</span>' : '') + '</div>'
                       : '<div class="cell wait" role="cell" aria-label="' + esc(f.name + " " + c.label + " not due yet") + '"></div>';
           return;
         }
         var flag = c.checks.some(function(k){ return !k.clear; }), end = c.checks.some(function(k){ return k.end; });
-        h += '<div class="cell' + (flag ? " flag" : "") + (end ? " end" : "") + '" role="cell" title="' + esc(c.checks.map(function(k){ return k.time + " " + k.guard; }).join(", ")) + '">' +
-             c.checks.map(function(k){ return esc(k.time.replace(/ (AM|PM)$/, "")); }).join("<br>") + '</div>';
+        h += '<div class="cell multi' + (flag ? " flag" : "") + (end ? " end" : "") + '" role="cell">' +
+             c.checks.map(function(k){ return '<button type="button" class="chk" data-id="' + esc(k.id) + '" aria-label="' + esc(f.name + " report " + k.time + " by " + k.guard + ", open full report") + '">' + esc(k.time.replace(/ (AM|PM)$/, "")) + '<span class="who">' + esc(short(k.guard)) + '</span></button>'; }).join("") + '</div>';
       });
     });
     return h + '</div>';
+  }
+  function short(n){ n = String(n || "").trim().split(/\s+/); return n.length > 1 ? n[0] + " " + n[n.length - 1].charAt(0) + "." : n[0] || ""; }
+  /* Full report panel: fills el with one door report; photos load only when asked. */
+  function openReport(id, el){
+    el.hidden = false; el.innerHTML = '<div class="skel" style="height:120px"></div>';
+    el.scrollIntoView({ behavior:"smooth", block:"nearest" });
+    call("bx_report", { id:id }).then(function(r){
+      if(!r || !r.ok) throw new Error(r && r.error);
+      var x = r.report, sides = x.sides.map(function(sd){ return '<tr><td>' + esc(sd.side) + ' side</td><td class="' + (/all clear/i.test(sd.v) ? "okt" : "badt") + '">' + esc(sd.v || "Not answered") + '</td></tr>'; }).join("");
+      var map = x.coords && /-?\d/.test(x.coords) ? (function(){ var lat = (x.coords.match(/Latitude:\s*(-?[\d.]+)/) || [])[1], lon = (x.coords.match(/Longitude:\s*(-?[\d.]+)/) || [])[1]; return lat && lon ? '<a href="https://www.google.com/maps?q=' + esc(lat) + ',' + esc(lon) + '" target="_blank" rel="noopener">Open location on map</a>' : esc(x.coords); })() : "Not recorded";
+      el.innerHTML = '<div class="rephead"><h2>' + esc(x.factory) + ' door report</h2><button type="button" class="btn ghost sm" data-close>Close</button></div>' +
+        '<div class="repgrid"><div><span class="sub">Guard on duty</span><b>' + esc(x.guard || "Not entered") + '</b></div><div><span class="sub">Time logged</span><b>' + esc(x.when) + '</b></div><div><span class="sub">Report type</span><b>' + esc(x.reportType || "Door Report") + '</b></div><div><span class="sub">Where it was filed</span><b>' + map + '</b></div></div>' +
+        '<table class="reptab"><tbody>' + sides + '<tr><td>End of shift</td><td>' + (x.end ? "Yes" : "No") + '</td></tr></tbody></table>' +
+        (x.incident ? '<div class="note warn"><b>Incident.</b> ' + esc(x.incident) + '</div>' : '') +
+        (x.summary ? '<p><b>End of shift summary.</b> ' + esc(x.summary) + '</p>' : '') +
+        (x.feedback ? '<p><b>Guard notes.</b> ' + esc(x.feedback) + '</p>' : '') +
+        (x.photos ? '<div class="repphotos" data-id="' + esc(x.id) + '" data-n="' + x.photos + '"><button type="button" class="btn ghost sm" data-photos>Show ' + x.photos + ' photo' + (x.photos > 1 ? "s" : "") + '</button></div>' : '<p class="sub">No photos on this report.</p>');
+    }).catch(function(err){ el.innerHTML = '<div class="err">' + esc((err && err.message) || "Could not open the report. Try again.") + '</div>'; });
+  }
+  function wireReports(root, panel){
+    root.addEventListener("click", function(e){ var b = e.target.closest("[data-id].chk, [data-id].it"); if(b && b.getAttribute("data-id")) openReport(b.getAttribute("data-id"), panel); });
+    root.addEventListener("keydown", function(e){ if(e.key !== "Enter" && e.key !== " ") return; var b = e.target.closest("[data-id].it"); if(b && b.getAttribute("data-id")){ e.preventDefault(); openReport(b.getAttribute("data-id"), panel); } });
+    panel.addEventListener("click", function(e){
+      if(e.target.closest("[data-close]")){ panel.hidden = true; panel.innerHTML = ""; return; }
+      var pb = e.target.closest("[data-photos]"); if(!pb) return;
+      var box = pb.parentElement, id = box.getAttribute("data-id"), n = +box.getAttribute("data-n");
+      box.innerHTML = ""; for(var k = 0; k < n; k++) (function(k){
+        var fig = document.createElement("div"); fig.className = "skel"; fig.style.height = "160px"; box.appendChild(fig);
+        call("bx_photo", { id:id, k:k }).then(function(r){ if(!r || !r.ok) throw 0; var img = new Image(); img.src = r.src; img.alt = "Report photo " + (k + 1); img.loading = "lazy"; fig.replaceWith(img); })
+          .catch(function(){ fig.className = "sub"; fig.style.height = ""; fig.textContent = "Photo " + (k + 1) + " is not available."; });
+      })(k);
+    });
   }
   function figsHtml(b){
     var pct = b.due ? Math.round(100 * b.covered / b.due) : 100;
@@ -122,5 +154,5 @@
   function ago(iso){ var t = Date.parse(iso); if(!t) return ""; var m = Math.round((Date.now() - t) / 6e4); if(m < 1) return "just now"; if(m < 60) return m + " min ago"; var h = Math.round(m / 60); if(h < 24) return h + " hr ago"; return new Date(t).toLocaleDateString(undefined, { month:"short", day:"numeric" }); }
 
   window.BX = { gate:gate, call:call, post:post, session:session, signOut:signOut, esc:esc, $:$, FORMS:FORMS,
-    loadBoard:loadBoard, cachedBoard:cachedBoard, gridHtml:gridHtml, figsHtml:figsHtml, headline:headline, listHtml:listHtml, ymdShift:ymdShift, ago:ago };
+    loadBoard:loadBoard, openReport:openReport, wireReports:wireReports, short:short, cachedBoard:cachedBoard, gridHtml:gridHtml, figsHtml:figsHtml, headline:headline, listHtml:listHtml, ymdShift:ymdShift, ago:ago };
 })();

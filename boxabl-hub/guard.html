@@ -8,7 +8,7 @@
 <!-- build 2026-12-09: BOXABL Hub, cloned from the Kens Hub pattern. Backend: CW Boxabl Hub Backend (bx_ kinds). -->
 <link rel="icon" type="image/png" sizes="32x32" href="https://citywidelv.github.io/cw-ops-desk/favicon-32x32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="https://citywidelv.github.io/cw-ops-desk/apple-touch-icon.png">
-<link rel="stylesheet" href="bx.css?v=20261209c">
+<link rel="stylesheet" href="bx.css?v=20261209d">
 <link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
 </head>
 <body>
@@ -56,7 +56,7 @@
 </main>
 <footer class="foot"><div class="brands"><img class="cw" src="https://emailer.emfluence.com/clients/citywide/uploadedfiles/signature_logo.png" alt="City Wide Facility Solutions"></div><span class="line">Security services for BOXABL, 5345 E North Belt Rd, North Las Vegas</span><span class="line">City Wide Facility Solutions Las Vegas. <a href="tel:7024831874">702-483-1874</a>. <a href="#" id="signout">Sign out</a></span></footer>
 </div>
-<script src="bx.js?v=20261209c"></script>
+<script src="bx.js?v=20261209d"></script>
 <script>
 {
 const $ = BX.$;
@@ -88,7 +88,7 @@ function misses(){
     const nights = Object.keys(by).sort().reverse();
     const open = nights.filter(n => by[n].items.some(m => !m.note)), done = nights.filter(n => !by[n].items.some(m => !m.note));
     if(!nights.length){ $("misslist").innerHTML = '<div class="list"><div class="empty">No missed door checks. Nice work.</div></div>'; return; }
-    const block = (n, form) => { const g = by[n]; const hrs = g.items.map(m => '<span class="pill new">' + BX.esc(m.factory + " " + m.hour) + '</span>').join(" ");
+    const block = (n, form) => { const g = by[n]; const hrs = g.items.map(m => '<span class="pill new">' + BX.esc(m.factory + " " + m.hour + (m.onDuty ? ", " + m.onDuty : "")) + '</span>').join(" ");
       return '<div class="qrow"><div class="tx"><b>' + BX.esc(g.label) + '</b>, ' + g.items.length + ' missed ' + (g.items.length === 1 ? "hour" : "hours") + '<div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap">' + hrs + '</div>' +
         (form ? '<div class="field"><label for="why_' + n + '">What happened</label><textarea id="why_' + n + '"></textarea></div><div class="field"><label for="who_' + n + '">Your name</label><input type="text" id="who_' + n + '" autocomplete="name"></div><button class="btn sm" type="button" data-night="' + n + '">Send explanation</button><div class="err" id="st_' + n + '" role="status"></div>'
               : '<small>Explained' + (g.items[0].by ? ' by ' + BX.esc(g.items[0].by) : '') + '. ' + BX.esc(g.items[0].note) + '</small>') + '</div></div>'; };
