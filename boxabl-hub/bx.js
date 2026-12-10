@@ -77,6 +77,9 @@
   function cacheBoard(night, data){ ls(function(){ localStorage.setItem("cwBxBoard_" + (night || "now"), JSON.stringify(data)); }); }
   function cachedBoard(night){ var v = ls(function(){ return localStorage.getItem("cwBxBoard_" + (night || "now")); }); return v ? ls(function(){ return JSON.parse(v); }) : null; }
   function loadBoard(night, fresh){
+    var det = document.getElementById("detail");
+    if(det && det.dataset.night !== String(night || "")){ det.hidden = true; det.innerHTML = ""; }
+    if(det) det.dataset.night = String(night || "");
     return call("bx_board", { night: night || "", fresh: !!fresh }).then(function(r){
       if(!r || !r.ok) throw new Error(r && r.error || "failed");
       cacheBoard(night, r.board); return r.board;
