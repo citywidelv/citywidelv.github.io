@@ -2,6 +2,7 @@
 (function(){
   var F = window.CHF, SH = ["Day", "Overnight", "Evening"];
   window.HUB = { id:"fox5", name:"KVVU Fox 5", short:"Fox 5", word:"KVVU Fox 5", sites:SH, siteWord:"Shift",
+    board:{ title:"Guard report board", text:"Every shift for the week, by the day it started.", hours:{ Day:"5 AM to noon", Overnight:"11 PM to 5 AM", Evening:"6 PM to midnight" } },
     head:"Every guard shift, on the record", sub:"Shift reports, rounds and incidents from the guards, and one place for the station to say who to expect.",
     foot:"Security guard program for KVVU Fox 5", privacy:"",
     doors:{
