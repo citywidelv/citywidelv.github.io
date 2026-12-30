@@ -1,0 +1,372 @@
+/* City Wide client hubs, one module for many clients. Build 2026-12-30.
+   Lives in the CW Boxabl Hub Backend project so it can use the Jotform key, the team passcode and the approved scopes
+   that are already there. Every kind starts with ch_ and doPost sends those here before anything else runs.
+   Each client has its OWN Google Sheet, its OWN Drive folder, its OWN two passcodes and its OWN Config tab.
+   Client side forms start with c_, vendor side forms start with v_, City Wide notes start with w_.
+   Visibility: each side sees what it sent. It sees the other side's entries only after City Wide shares them,
+   except the forms listed as auto. Keys listed in priv never leave City Wide and the side that typed them.
+   Passcodes are made by the script, kept in script properties, and shown only to a signed in City Wide user.
+   Emails: nothing goes to a client or a vendor until emails_live is TRUE on that client's Config tab. */
+var CH_TZ = 'America/Los_Angeles';
+var CH_ROOT = 'https://citywidelv.github.io/';
+var CH_HUBS = {
+  infinity: { name: 'Infinity Hospice Care', book: 'CW Infinity Hospice Hub', path: 'infinity-hub/', auto: ['c_ready'],
+    schedule: '', since: '',
+    jf: [{ id: '250616285458160', form: 'v_night', site: 'Inpatient Unit' }, { id: '250567363904057', form: 'v_night', site: 'Administration Office' }] },
+  stile: { name: 'Stile Aesthetics', book: 'CW Stile Aesthetics Hub', path: 'stile-hub/', auto: ['c_ready'], schedule: '', since: '',
+    jf: [{ id: '260467241313046', form: 'c_request', site: '' }] },
+  cancer: { name: 'Comprehensive Cancer Centers', book: 'CW Cancer Centers Hub', path: 'cancer-centers-hub/', auto: [], schedule: '', since: '',
+    jf: [{ id: '252935932465163', form: 'c_request', site: '?' }] },
+  fox5: { name: 'KVVU Fox 5', book: 'CW Fox 5 Hub', path: 'fox5-hub/', auto: ['c_expect', 'c_orders', 'v_incident'],
+    schedule: 'Day: Mon Tue Wed Thu Fri; Overnight: Sun Mon Tue Wed Thu; Evening: Fri Sat', since: '',
+    jf: [{ id: '240787291567065', form: 'v_shift', site: '?' }] },
+  amplus: { name: 'Amplus Academy', book: 'CW Amplus Academy Hub', path: 'amplus-hub/', auto: ['c_schedule'],
+    schedule: 'Durango: Mon Tue Wed Thu Fri; Rainbow: Mon Tue Wed Thu Fri', since: '2026-10-02',
+    jf: [{ id: '262735922298165', form: 'v_doors', site: '?' }] }
+};
+var CH_HEADERS = ['id', 'created_at', 'form', 'title', 'side', 'by', 'site', 'day', 'line', 'flag', 'status', 'shared', 'reply', 'cw_note', 'answers', 'photos', 'updated_at', 'source'];
+var CH_PRIV = { client: ['by', 'parts', 'internal'], vendor: ['by', 'reach', 'invoice', 'internal'] };
+var CH_CFG = [
+  ['emails_live', 'FALSE', 'When off, every email goes to the test address only.'],
+  ['test_to', 'tjroberts@gocitywide.com', 'Who gets the test emails.'],
+  ['notify_to', '', 'City Wide people told about each new request, problem or flagged report. Commas between emails.'],
+  ['client_to', '', 'Client contacts who get the morning summary.'],
+  ['vendor_to', '', 'The vendor owner who gets customer messages each morning.'],
+  ['share_reports', 'review', 'How vendor reports reach the customer.'],
+  ['schedule', '', 'Expected reports, such as Durango: Mon Tue Wed Thu Fri; Rainbow: Mon Wed Fri. Blank turns off missing report checks.'],
+  ['vendor_since', '', 'YYYY-MM-DD the current vendor started. The vendor never sees anything dated before it.'],
+  ['reply_to', 'lvservicecall@gocitywide.com', 'Where replies to hub emails go.']
+];
+
+function chDispatch(d) {
+  var k = String(d.kind || ''), id = String(d.hub || ''), h = CH_HUBS.hasOwnProperty(id) ? CH_HUBS[id] : null;
+  if (!h) return { ok: false, error: 'Unknown hub.' };
+  var role = chRole_(d, id);
+  if (role === 'wait') return { ok: false, error: 'Too many tries. Wait ten minutes, then try again.' };
+  if (k === 'ch_auth') return role ? { ok: true, role: role } : { ok: false, error: 'locked' };
+  if (!role) return { ok: false, error: 'locked' };
+  if (k === 'ch_home') return chHome_(id, role);
+  if (k === 'ch_get') return chGet_(id, role, String(d.id || ''));
+  if (k === 'ch_save') return chSave_(id, role, d);
+  if (k === 'ch_photo_put') return chPhotoPut_(id, role, d);
+  if (k === 'ch_photo') return chPhotoGet_(id, role, d);
+  if (role !== 'team') return { ok: false, error: 'City Wide only.' };
+  if (k === 'ch_update') return chUpdate_(id, d);
+  if (k === 'ch_share_clean') return chShareClean_(id);
+  if (k === 'ch_config') return { ok: true, rows: chCfgRows_(id), access: chAccess_(id), sheet: chSS_(id).getUrl() };
+  if (k === 'ch_config_set') return chCfgSet_(id, String(d.key || ''), String(d.value === undefined ? '' : d.value));
+  if (k === 'ch_new_code') { chNewCode_(id, d.side === 'vendor' ? 'VENDOR' : 'CLIENT'); return { ok: true, access: chAccess_(id) }; }
+  if (k === 'ch_mail') return chMorning_(id, d.send ? 'test' : 'dry');
+  if (k === 'ch_sync') return { ok: true, added: chSync_(id) };
+  return { ok: false, error: 'unknown kind' };
+}
+
+/* ---------- passcodes ---------- */
+function chP_(k, v) { var p = PropertiesService.getScriptProperties(); if (v !== undefined) { p.setProperty(k, v); return v; } return String(p.getProperty(k) || ''); }
+function chNorm_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function chNewCode_(id, side) {
+  var abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', hex = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''), out = '';
+  for (var i = 0; i < 8; i++) out += abc.charAt(parseInt(hex.substr(i * 4, 4), 16) % abc.length);
+  return chP_('CH_' + id.toUpperCase() + '_' + side, out);
+}
+function chCode_(id, side) { return chP_('CH_' + id.toUpperCase() + '_' + side) || chNewCode_(id, side); }
+function chAccess_(id) { var f = function (c) { return c.slice(0, 4) + '-' + c.slice(4); }; return { client: f(chCode_(id, 'CLIENT')), vendor: f(chCode_(id, 'VENDOR')) }; }
+function chRole_(d, id) {
+  var raw = String(d.passcode || ''); if (!raw) return '';
+  var team = chP_('BX_TEAM_PASSCODE');
+  if (team && raw === team) return 'team';
+  var c = CacheService.getScriptCache(), ck = 'ch_bad_' + id, bad = +(c.get(ck) || 0), n = chNorm_(raw);
+  if (n && n === chCode_(id, 'CLIENT')) return 'client';
+  if (n && n === chCode_(id, 'VENDOR')) return 'vendor';
+  if (bad >= 40) return 'wait';
+  c.put(ck, String(bad + 1), 600);
+  return '';
+}
+
+/* ---------- storage: one Sheet and one folder per client ---------- */
+var CH_SS_ = {};
+function chSS_(id) {
+  if (CH_SS_[id]) return CH_SS_[id];
+  var h = CH_HUBS[id], K = 'CH_' + id.toUpperCase(), sid = chP_(K + '_SHEET_ID'), ss = null;
+  if (!sid) {
+    var lock = LockService.getScriptLock(); lock.waitLock(25000);
+    try {
+      sid = chP_(K + '_SHEET_ID');
+      if (!sid) {
+        ss = SpreadsheetApp.create(h.book);
+        var f = DriveApp.createFolder(h.book);
+        try { ss.addEditor(BX_EDITOR); f.addEditor(BX_EDITOR); } catch (e) {}
+        try { DriveApp.getFileById(ss.getId()).moveTo(f); } catch (e) {}
+        var e1 = ss.getSheets()[0]; e1.setName('Entries');
+        e1.getRange(1, 1, e1.getMaxRows(), CH_HEADERS.length).setNumberFormat('@');
+        e1.getRange(1, 1, 1, CH_HEADERS.length).setValues([CH_HEADERS]).setFontWeight('bold'); e1.setFrozenRows(1);
+        var cf = ss.insertSheet('Config'); cf.getRange('A:C').setNumberFormat('@');
+        var seed = CH_CFG.map(function (r) { return [r[0], r[0] === 'schedule' ? h.schedule : r[0] === 'vendor_since' ? h.since : r[1], r[2]]; });
+        cf.getRange(1, 1, 1, 3).setValues([['key', 'value', 'what it does']]).setFontWeight('bold'); cf.getRange(2, 1, seed.length, 3).setValues(seed);
+        SpreadsheetApp.flush();
+        chP_(K + '_FOLDER_ID', f.getId()); chP_(K + '_LIVE_AT', new Date().toISOString()); chP_(K + '_SHEET_ID', ss.getId());
+      }
+    } finally { lock.releaseLock(); }
+  }
+  return (CH_SS_[id] = ss || SpreadsheetApp.openById(sid));
+}
+function chTab_(id) { return chSS_(id).getSheetByName('Entries'); }
+function chRowObj_(r, n) {
+  var o = { _row: n };
+  CH_HEADERS.forEach(function (h, i) { o[h] = r[i] instanceof Date ? r[i].toISOString() : String(r[i] === null || r[i] === undefined ? '' : r[i]).trim(); });
+  o.flag = o.flag === 'yes'; o.shared = o.shared === 'yes';
+  return o;
+}
+function chAll_(id) { var v = chTab_(id).getDataRange().getValues(); v.shift(); return v.map(function (r, i) { return chRowObj_(r, i + 2); }).filter(function (o) { return o.id; }); }
+function chFind_(id, eid) { if (!eid) return null; var a = chAll_(id); for (var i = a.length - 1; i >= 0; i--) if (a[i].id === eid) return a[i]; return null; }
+function chCell_(v, n) { var s = String(v === undefined || v === null ? '' : v).slice(0, n || 500); return /^[=+\-@']/.test(s) ? ' ' + s : s; }
+function chAppend_(id, rows) {
+  if (!rows.length) return;
+  var sh = chTab_(id), at = sh.getLastRow() + 1, need = at + rows.length - 1 - sh.getMaxRows();
+  if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
+  sh.getRange(at, 1, rows.length, CH_HEADERS.length).setNumberFormat('@').setValues(rows.map(function (o) {
+    return CH_HEADERS.map(function (h) { var v = o[h]; if (h === 'flag' || h === 'shared') v = v ? 'yes' : ''; return chCell_(v, h === 'answers' ? 48000 : h === 'photos' ? 20000 : 2000); });
+  }));
+}
+function chSet_(id, row, o) { var sh = chTab_(id); for (var k in o) { var c = CH_HEADERS.indexOf(k); if (c < 0) continue; var v = o[k]; if (k === 'flag' || k === 'shared') v = v ? 'yes' : ''; sh.getRange(row, c + 1).setValue(chCell_(v, k === 'photos' ? 20000 : 2000)); } }
+
+function chCfgRows_(id) { var v = chSS_(id).getSheetByName('Config').getDataRange().getValues(); v.shift(); return v.filter(function (r) { return r[0]; }).map(function (r) { return { key: String(r[0]), value: String(r[1]).trim(), help: String(r[2]) }; }); }
+function chCfg_(id) { var o = {}; chCfgRows_(id).forEach(function (r) { o[r.key] = r.value; }); return o; }
+function chCfgSet_(id, key, value) {
+  var rows = chCfgRows_(id), at = -1; rows.forEach(function (r, i) { if (r.key === key) at = i; });
+  if (at < 0) return { ok: false, error: 'No setting called ' + key + '.' };
+  value = value.trim();
+  if (/_to$/.test(key) && value) { var bad = value.split(/[,;\s]+/).filter(function (x) { return x && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x); }); if (bad.length) return { ok: false, error: bad[0] + ' is not a full email address.' }; }
+  if (key === 'emails_live') value = /^true$/i.test(value) ? 'TRUE' : 'FALSE';
+  if (key === 'share_reports') value = /^auto$/i.test(value) ? 'auto' : 'review';
+  if (key === 'vendor_since' && value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return { ok: false, error: 'Use a date like 2026-10-02.' };
+  chSS_(id).getSheetByName('Config').getRange(at + 2, 2).setNumberFormat('@').setValue(chCell_(value, 1000));
+  return { ok: true, rows: chCfgRows_(id) };
+}
+
+/* ---------- who sees what ---------- */
+function chSees_(o, role, cfg) {
+  if (role === 'team') return true;
+  if (o.side === 'cw') return o.form === 'w_' + role;
+  if (role === 'vendor' && cfg.vendor_since && (o.day || o.created_at.slice(0, 10)) < cfg.vendor_since) return false;
+  return o.side === role || o.shared;
+}
+function chShort_(o, role) {
+  var own = o.side === role || role === 'team', x = { id: o.id, at: o.created_at, form: o.form, title: o.title, side: o.side, by: own || o.side === 'cw' ? o.by : '', site: o.site, day: o.day, line: o.line, flag: o.flag, status: o.status, shared: o.shared, reply: own ? o.reply : '', photos: chPh_(o).length, source: o.source };
+  if (role === 'team') x.cw_note = o.cw_note;
+  return x;
+}
+function chPh_(o) { try { return JSON.parse(o.photos || '[]'); } catch (e) { return []; } }
+function chHome_(id, role) {
+  var cfg = chCfg_(id), all = chAll_(id).filter(function (o) { return chSees_(o, role, cfg); });
+  all.sort(function (a, b) { return a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0; });
+  var out = { ok: true, role: role, total: all.length, entries: all.slice(0, role === 'team' ? 250 : 120).map(function (o) { return chShort_(o, role); }) };
+  if (role === 'team') { out.missing = chMissing_(id, cfg, all); out.live = cfg.emails_live === 'TRUE'; }
+  return out;
+}
+function chGet_(id, role, eid) {
+  var o = chFind_(id, eid); if (!o || !chSees_(o, role, chCfg_(id))) return { ok: false, error: 'That entry is not here. It may not be shared yet.' };
+  var x = chShort_(o, role), ans = []; try { ans = JSON.parse(o.answers || '[]'); } catch (e) {}
+  var hide = role === 'team' || o.side === role || o.side === 'cw' ? [] : (CH_PRIV[role] || []);
+  x.answers = ans.map(function (s) { return { s: s.s, i: (s.i || []).filter(function (q) { return hide.indexOf(q.k) < 0; }) }; }).filter(function (s) { return s.i.length; });
+  x.pics = chPh_(o).filter(function (p) { return hide.indexOf(p.f) < 0; }).map(function (p) { return { p: p.p, f: p.f, t: p.t || '' }; });
+  x.photos = x.pics.length;
+  return { ok: true, entry: x };
+}
+/* Dates in the last two weeks with a scheduled report and nothing on file. Counting starts at the first report. */
+function chMissing_(id, cfg, all) {
+  var plan = String(cfg.schedule || '').split(';').map(function (p) { var m = p.split(':'); return { site: (m[0] || '').trim(), days: (m[1] || '').match(/Sun|Mon|Tue|Wed|Thu|Fri|Sat/g) || [] }; }).filter(function (p) { return p.site && p.days.length; });
+  if (!plan.length) return [];
+  var key = id === 'fox5' ? 'v_shift' : 'v_night', got = {}, first = '';
+  all.forEach(function (o) { if (o.form !== key) return; got[o.site + '|' + o.day] = 1; if (o.day && (!first || o.day < first)) first = o.day; });
+  if (!first) return [];
+  var out = [], names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], today = bxYmd_(new Date());
+  for (var i = 1; i <= 14; i++) { var y = bxAddDays_(today, -i); if (y < first) break; var dn = names[bxDow_(y)]; plan.forEach(function (p) { if (p.days.indexOf(dn) >= 0 && !got[p.site + '|' + y]) out.push({ site: p.site, day: y }); }); }
+  return out;
+}
+
+/* ---------- saving ---------- */
+function chSave_(id, role, d) {
+  var form = String(d.form || ''), eid = String(d.id || ''), pre = form.slice(0, 2), h = CH_HUBS[id];
+  if (!/^[cvw]_[a-z]{2,20}$/.test(form) || !/^e[a-z0-9]{12,30}$/.test(eid)) return { ok: false, error: 'This form did not load right. Refresh the page and try again.' };
+  var side = { c_: 'client', v_: 'vendor', w_: 'cw' }[pre];
+  if (role !== 'team' && side !== role) return { ok: false, error: 'This form belongs to the other side of the hub.' };
+  if (!Array.isArray(d.answers)) return { ok: false, error: 'Nothing was filled in.' };
+  var ans = d.answers.slice(0, 40).map(function (s) { return { s: String(s && s.s || '').slice(0, 120), i: (Array.isArray(s && s.i) ? s.i : []).slice(0, 80).map(function (q) { var o = { k: String(q.k || '').slice(0, 30), q: String(q.q || '').slice(0, 240), a: String(q.a || '').slice(0, 4000) }; if (q.n) o.n = String(q.n).slice(0, 600); if (q.b) o.b = 1; return o; }) }; });
+  var js = JSON.stringify(ans); if (js.length > 47000) return { ok: false, error: 'That is too much text for one report. Shorten the notes and send again.' };
+  var cfg = chCfg_(id), now = new Date(), clean = !d.flag;
+  var o = { id: eid, created_at: now.toISOString(), form: form, title: String(d.title || form).slice(0, 80), side: side, by: String(d.by || '').slice(0, 80), site: String(d.site || '').slice(0, 80), day: /^\d{4}-\d{2}-\d{2}$/.test(d.day || '') ? d.day : bxYmd_(now), line: String(d.line || '').slice(0, 300), flag: !!d.flag, status: 'new', shared: side === 'cw' || h.auto.indexOf(form) >= 0 || (side === 'vendor' && cfg.share_reports === 'auto' && clean), reply: '', cw_note: '', answers: js, photos: '[]', updated_at: now.toISOString(), source: 'hub' };
+  var lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try { if (chFind_(id, eid)) return { ok: true, id: eid, again: true }; chAppend_(id, [o]); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+  if (side !== 'cw' && (side === 'client' || o.flag)) { try { chNotify_(id, o, cfg); } catch (e) {} }
+  return { ok: true, id: eid };
+}
+function chUpdate_(id, d) {
+  var o = chFind_(id, String(d.id || '')); if (!o) return { ok: false, error: 'That entry is no longer here.' };
+  var set = { updated_at: new Date().toISOString() };
+  if (d.status !== undefined) { if (['new', 'seen', 'scheduled', 'done', 'closed'].indexOf(d.status) < 0) return { ok: false, error: 'Unknown status.' }; set.status = d.status; }
+  if (d.shared !== undefined) { set.shared = !!d.shared; if (o.status === 'new' && o.side === 'vendor' && d.status === undefined) set.status = 'seen'; }
+  if (d.reply !== undefined) set.reply = String(d.reply);
+  if (d.cw_note !== undefined) set.cw_note = String(d.cw_note);
+  chSet_(id, o._row, set); SpreadsheetApp.flush();
+  return { ok: true, entry: chShort_(chFind_(id, o.id), 'team') };
+}
+function chShareClean_(id) {
+  var n = 0, lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    var sh = chTab_(id), last = sh.getLastRow(); if (last < 2) return { ok: true, shared: 0 };
+    var a = chAll_(id), cs = CH_HEADERS.indexOf('shared') + 1, st = CH_HEADERS.indexOf('status') + 1, S = sh.getRange(2, cs, last - 1, 1), T = sh.getRange(2, st, last - 1, 1), sv = S.getValues(), tv = T.getValues();
+    a.forEach(function (o) { if (o.side === 'vendor' && !o.flag && !o.shared && o.source === 'hub') { sv[o._row - 2][0] = 'yes'; if (o.status === 'new') tv[o._row - 2][0] = 'seen'; n++; } });
+    if (n) { S.setValues(sv); T.setValues(tv); }
+  } finally { lock.releaseLock(); }
+  return { ok: true, shared: n };
+}
+
+/* ---------- photos ---------- */
+function chMonthFolder_(id, ymd) {
+  var root = DriveApp.getFolderById(chP_('CH_' + id.toUpperCase() + '_FOLDER_ID')), m = String(ymd || '').slice(0, 7) || 'undated';
+  var p = root.getFoldersByName('Photos'), pf = p.hasNext() ? p.next() : root.createFolder('Photos'), q = pf.getFoldersByName(m);
+  return q.hasNext() ? q.next() : pf.createFolder(m);
+}
+function chPhotoPut_(id, role, d) {
+  var pid = String(d.pid || ''), data = String(d.data || ''), m = data.match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
+  if (!/^p[a-z0-9]{8,24}$/.test(pid) || !m || m[1].length > 3500000) return { ok: false, error: 'That photo could not be read.' };
+  var o = chFind_(id, String(d.id || '')); if (!o || (role !== 'team' && o.side !== role)) return { ok: false, error: 'Report not found.' };
+  if (Date.now() - Date.parse(o.created_at) > 2 * 864e5) return { ok: false, error: 'This report is closed to new photos.' };
+  var ph = chPh_(o); if (ph.some(function (p) { return p.p === pid; })) return { ok: true }; if (ph.length >= 60) return { ok: false, error: 'This report already has 60 photos.' };
+  var file = chMonthFolder_(id, o.day).createFile(Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', o.id + '_' + pid + '.jpg'));
+  var lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try { var c = chFind_(id, o.id); ph = chPh_(c); if (!ph.some(function (p) { return p.p === pid; })) { ph.push({ p: pid, f: String(d.field || '').slice(0, 30), t: String(d.label || '').slice(0, 80), d: file.getId() }); chSet_(id, c._row, { photos: JSON.stringify(ph) }); SpreadsheetApp.flush(); } } finally { lock.releaseLock(); }
+  return { ok: true };
+}
+function chPhotoGet_(id, role, d) {
+  var g = chGet_(id, role, String(d.id || '')); if (!g.ok) return g;
+  var pid = String(d.pid || ''); if (!g.entry.pics.some(function (p) { return p.p === pid; })) return { ok: false, error: 'Photo not found.' };
+  var p = chPh_(chFind_(id, String(d.id))).filter(function (x) { return x.p === pid; })[0], blob = null;
+  if (p.d) { try { blob = DriveApp.getFileById(p.d).getBlob(); } catch (e) {} }
+  if (!blob && p.u) blob = chJfBlob_(p.u);
+  if (!blob) return { ok: false, error: 'Photo not available.' };
+  return { ok: true, src: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+}
+function chJfBlob_(u) {
+  if (!/^https:\/\/([a-z0-9-]+\.)*jotform\.com\//i.test(u)) return null;
+  var r = UrlFetchApp.fetch(encodeURI(decodeURI(u)) + (u.indexOf('?') < 0 ? '?' : '&') + 'apiKey=' + bxProp_('JF_API_KEY'), { muteHttpExceptions: true, followRedirects: true });
+  return r.getResponseCode() === 200 && /^image\//.test(String(r.getHeaders()['Content-Type'] || '')) ? r.getBlob() : null;
+}
+
+/* ---------- the Jotforms that are already in use keep running and land here too ---------- */
+function chPlain_(a) {
+  if (a === null || a === undefined) return '';
+  if (Array.isArray(a)) return a.map(chPlain_).filter(Boolean).join(', ');
+  if (typeof a === 'object') return Object.keys(a).map(function (k) { return chPlain_(a[k]); }).filter(Boolean).join(' ');
+  return String(a).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function chJfParse_(id, f, s) {
+  var qs = Object.keys(s.answers || {}).map(function (k) { return s.answers[k]; }).filter(function (q) { return q && q.answer !== undefined && q.answer !== '' && q.answer !== null; });
+  qs.sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); });
+  var at = new Date(String(s.created_at).replace(' ', 'T') + '-05:00'), sum = Date.parse(at), off = +Utilities.formatDate(at, 'America/New_York', 'Z') / 100; at = new Date(sum - (off + 5) * 36e5);
+  var o = { by: '', site: f.site === '?' ? '' : f.site, day: '', items: [], pics: [], flag: false, yes: 0, no: 0 };
+  qs.forEach(function (q) {
+    var t = String(q.type || ''), text = chPlain_(q.text).replace(/[:?]?\s*$/, function (m) { return /\?/.test(m) ? '?' : ''; }), v = q.answer;
+    if (/head|button|text$|captcha|image|divider|pagebreak|signature/.test(t) && t !== 'control_textbox' && t !== 'control_textarea') return;
+    if (/email|phone/.test(t) || /e-?mail|phone number/i.test(text)) { o.items.push({ k: 'reach', q: text, a: chPlain_(q.prettyFormat || v) }); return; }
+    if (/fileupload|imageupload/.test(t) || /jotform\.com\/uploads\//.test(chPlain_(v))) { (Array.isArray(v) ? v : [v]).forEach(function (u) { if (/^https:/.test(String(u))) o.pics.push({ p: 'pjf' + String(s.id).slice(-8) + o.pics.length, f: 'jf', t: text.slice(0, 60), u: String(u) }); }); return; }
+    if (/fullname/.test(t) || (!o.by && /name/i.test(text) && !/center|site|account/i.test(text))) { o.by = chPlain_(q.prettyFormat || v).slice(0, 80); return; }
+    if (/datetime/.test(t) && !o.day && v && v.year) { o.day = v.year + '-' + ('0' + v.month).slice(-2) + '-' + ('0' + v.day).slice(-2); o.items.push({ k: 'when', q: text, a: chPlain_(q.prettyFormat || v) }); return; }
+    if (f.site === '?' && !o.site && (/shift|campus|which|site|location|center/i.test(text)) && !/how|went/i.test(text)) { o.site = chPlain_(v).slice(0, 80); }
+    if (v && typeof v === 'object' && !Array.isArray(v) && !/datetime|time|address/.test(t)) { Object.keys(v).forEach(function (k) { var a = chPlain_(v[k]); if (a) o.items.push({ k: 'jf', q: k, a: a }); }); return; }
+    o.items.push({ k: /invoic/i.test(text) ? 'invoice' : 'jf', q: text, a: chPlain_(/datetime|time/.test(t) && q.prettyFormat ? q.prettyFormat : v).slice(0, 3000) });
+  });
+  o.items.forEach(function (i) { if (/^yes$/i.test(i.a)) o.yes++; if (/^no$/i.test(i.a)) { o.no++; if (!/damage|irregular|incident|turned|escort|alarm|oddit|door problem/i.test(i.q)) i.b = 1; } });
+  o.flag = o.items.some(function (i) { return i.b || (/^yes$/i.test(i.a) && /damage|irregular|incident|oddit|door problem|not locked|propped open/i.test(i.q)); });
+  if (id === 'fox5') o.site = chFoxShift_(o.site, at, o.day);
+  if (id === 'amplus') o.site = /rainbow/i.test(o.site) ? 'Rainbow' : /durango/i.test(o.site) ? 'Durango' : o.site;
+  o.at = at;
+  if (!o.day) o.day = bxYmd_(new Date(at.getTime() - (f.form === 'v_night' ? 6 : 0) * 36e5));
+  if (id === 'fox5' && o.site === 'Overnight' && +Utilities.formatDate(at, CH_TZ, 'H') < 12) o.day = bxAddDays_(bxYmd_(at), -1);
+  return o;
+}
+/* The guard form only says First or Second shift, so the time it was sent decides which shift it was. */
+function chFoxShift_(label, at, day) {
+  if (/evening/i.test(label)) return 'Evening';
+  var h = +Utilities.formatDate(at, CH_TZ, 'H'), dow = bxDow_(bxYmd_(at));
+  if (h >= 8 && h < 17) return 'Day';
+  if (h >= 17 && h < 23) return dow === 5 || dow === 6 ? 'Evening' : 'Overnight';
+  if (h < 3 && (dow === 6 || dow === 0)) return 'Evening';
+  return 'Overnight';
+}
+function chJfLine_(o) { var bad = o.items.filter(function (i) { return i.b; }); return o.yes + ' marked yes' + (bad.length ? ', ' + bad.length + ' marked no. ' + bad[0].q.slice(0, 90) : ''); }
+function chSync_(id) {
+  var h = CH_HUBS[id], added = 0, live = chP_('CH_' + id.toUpperCase() + '_LIVE_AT'); chSS_(id);
+  live = chP_('CH_' + id.toUpperCase() + '_LIVE_AT');
+  var have = {}, last = ''; chAll_(id).forEach(function (o) { if (o.source.indexOf('jotform') === 0) { have[o.id] = 1; if (o.created_at > last) last = o.created_at; } });
+  var since = last ? Utilities.formatDate(new Date(Date.parse(last) - 3 * 864e5), 'UTC', 'yyyy-MM-dd HH:mm:ss') : '', add = [];
+  h.jf.forEach(function (f) {
+    for (var off = 0; off < 10000; off += 1000) {
+      var page = bxJfPage_(f, off, since);
+      page.forEach(function (s) {
+        var eid = 'ejf' + s.id; if (have[eid] || String(s.status || '') !== 'ACTIVE') return; have[eid] = 1;
+        var o = chJfParse_(id, f, s), side = f.form.charAt(0) === 'c' ? 'client' : 'vendor', at = o.at.toISOString(), old = at < live;
+        var txt = o.items.filter(function (i) { return i.k === 'jf' && i.a !== o.site && !/^(yes|no)$/i.test(i.a) && i.a.length > 12; }), first = txt.filter(function (i) { return /detail|feedback|describe|observ/i.test(i.q); })[0] || txt[0];
+        var js = JSON.stringify([{ s: 'Answers', i: o.items }]); if (js.length > 47000) js = JSON.stringify([{ s: 'Answers', i: o.items.slice(0, 60) }]).slice(0, 47000);
+        add.push({ id: eid, created_at: at, form: f.form, title: { v_night: 'Nightly checklist', v_shift: 'Shift report', v_doors: 'Door check' }[f.form] || 'Request', side: side, by: o.by, site: o.site, day: o.day, line: (side === 'client' || f.form === 'v_shift') && first ? first.a.slice(0, 200) : chJfLine_(o), flag: o.flag, status: old ? 'closed' : 'new', shared: false, reply: '', cw_note: '', answers: js, photos: JSON.stringify(o.pics.slice(0, 40)), updated_at: at, source: 'jotform' });
+      });
+      if (page.length < 1000) break;
+    }
+  });
+  if (add.length) {
+    add.sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; });
+    var lock = LockService.getScriptLock(); lock.waitLock(25000);
+    try { var now = {}; chAll_(id).forEach(function (o) { now[o.id] = 1; }); add = add.filter(function (o) { return !now[o.id]; }); chAppend_(id, add); SpreadsheetApp.flush(); added = add.length; } finally { lock.releaseLock(); }
+  }
+  return added;
+}
+/* Copies Jotform photos into the client's own folder, because Jotform does not keep them for long. */
+function chArchive_(id, max, until) {
+  var a = chAll_(id), done = 0;
+  for (var i = a.length - 1; i >= 0 && done < max && Date.now() < until; i--) {
+    var o = a[i]; if (o.source !== 'jotform') continue;
+    var ph = chPh_(o), hit = false;
+    for (var j = 0; j < ph.length && Date.now() < until; j++) { var p = ph[j]; if (p.d || !p.u || p.x) continue; hit = true; try { var b = chJfBlob_(p.u); if (b) p.d = chMonthFolder_(id, o.day).createFile(b.setName(o.id + '_' + p.p + '.' + ((b.getContentType() || 'image/jpeg').split('/')[1]))).getId(); else p.x = 1; } catch (e) { p.x = 1; } done++; }
+    if (hit) chSet_(id, o._row, { photos: JSON.stringify(ph) });
+  }
+  return done;
+}
+function chTick() { var t = Date.now(); Object.keys(CH_HUBS).forEach(function (id) { try { chSync_(id); } catch (e) { Logger.log(id + ' ' + e); } }); Object.keys(CH_HUBS).forEach(function (id) { if (Date.now() - t < 240000) { try { chArchive_(id, 40, t + 270000); } catch (e) { Logger.log(id + ' ' + e); } } }); }
+
+/* ---------- email ---------- */
+function chShell_(id, title, inner, hash, label) { return bxShell_(title, inner, label).split(BX_HUB).join(CH_ROOT + CH_HUBS[id].path + (hash || '')); }
+function chSend_(id, cfg, to, subject, html) {
+  var live = cfg.emails_live === 'TRUE', list = bxEmails_(live ? to : cfg.test_to); if (!list.length) return 0;
+  MailApp.sendEmail({ to: list.join(','), subject: (live ? '' : '[TEST] ') + subject, htmlBody: html, name: 'City Wide Facility Solutions', replyTo: cfg.reply_to || 'lvservicecall@gocitywide.com' });
+  return list.length;
+}
+function chNotify_(id, o, cfg) {
+  if (cfg.emails_live === 'TRUE' && !cfg.notify_to) return;
+  var h = CH_HUBS[id], inner = '<p style="font-size:14px;margin:0 0 10px;">' + (o.side === 'client' ? 'From the customer' : 'From the vendor') + (o.site ? ', ' + bxEsc_(o.site) : '') + '.</p><p style="font-size:15px;margin:0;"><b>' + bxEsc_(o.line || o.title) + '</b></p>';
+  chSend_(id, cfg, cfg.notify_to, h.name + ': ' + o.title + (o.flag ? ' needs a look' : ''), chShell_(id, h.name + ', ' + o.title, inner, '#/r/' + o.id, 'Open it in the hub'));
+}
+function chRowsHtml_(rows, empty) { return rows.length ? '<table style="width:100%;border-collapse:collapse;font-size:14px;">' + rows.map(function (o) { return '<tr><td style="padding:8px 0;border-top:1px solid #e5e5e5;"><b>' + bxEsc_(o.title) + '</b>' + (o.site ? ', ' + bxEsc_(o.site) : '') + '<br>' + bxEsc_(o.line) + (o.reply ? '<br>City Wide: ' + bxEsc_(o.reply) : '') + '</td></tr>'; }).join('') + '</table>' : '<p style="font-size:14px;margin:0;">' + bxEsc_(empty) + '</p>'; }
+function chMorning_(id, mode) {
+  var h = CH_HUBS[id], cfg = chCfg_(id), all = chAll_(id), cut = Date.now() - 864e5, day = all.filter(function (o) { return Date.parse(o.created_at) > cut || (Date.parse(o.updated_at) > cut && o.source === 'hub'); });
+  var miss = chMissing_(id, cfg, all).filter(function (m) { return m.day === bxAddDays_(bxYmd_(new Date()), -1); });
+  var cl = day.filter(function (o) { return chSees_(o, 'client', cfg); }), vn = day.filter(function (o) { return chSees_(o, 'vendor', cfg) && o.side !== 'vendor'; });
+  var cityHtml = chRowsHtml_(day, 'Nothing new since yesterday morning.') + (miss.length ? '<p style="font-size:14px;"><b>No report on file last night:</b> ' + bxEsc_(miss.map(function (m) { return m.site; }).join(', ')) + '</p>' : '');
+  var mails = [
+    { who: 'City Wide', to: cfg.notify_to, n: day.length + miss.length, subject: h.name + ' morning recap', html: chShell_(id, h.name + ' morning recap', cityHtml, '#/cw', 'Open the City Wide view') },
+    { who: 'Customer', to: cfg.client_to, n: cl.length, subject: 'Your City Wide update', html: chShell_(id, 'Your update from City Wide', chRowsHtml_(cl, 'Nothing new since yesterday morning.'), '#/client', 'Open your hub') },
+    { who: 'Vendor', to: cfg.vendor_to, n: vn.length, subject: h.name + ' notes for tonight', html: chShell_(id, 'Notes for tonight', chRowsHtml_(vn, 'No new notes from the customer.'), '#/vendor', 'Open the vendor side') }];
+  if (mode === 'test') { var t = {}; for (var k in cfg) t[k] = cfg[k]; t.emails_live = 'FALSE'; mails.forEach(function (m) { chSend_(id, t, '', m.who + ' copy: ' + m.subject, m.html); }); }
+  if (mode === 'live' && cfg.emails_live === 'TRUE') mails.forEach(function (m) { if (m.n && m.to) chSend_(id, cfg, m.to, m.subject, m.html); });
+  return { ok: true, sent: mode !== 'dry', mails: mails.map(function (m) { return { who: m.who, to: m.to, subject: m.subject, html: m.html }; }) };
+}
+function chMorningAll() { Object.keys(CH_HUBS).forEach(function (id) { try { if (chCfg_(id).emails_live === 'TRUE') chMorning_(id, 'live'); } catch (e) { Logger.log(id + ' ' + e); } }); }
+
+/* Run once from the editor. Makes the five Sheets, folders and passcodes, then sets the two triggers. Safe to run again. */
+function chSetup() {
+  Object.keys(CH_HUBS).forEach(function (id) { chSS_(id); chAccess_(id); Logger.log(id + ' ready, added ' + chSync_(id)); });
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (/^(chTick|chMorningAll)$/.test(t.getHandlerFunction())) ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('chTick').timeBased().everyMinutes(15).create();
+  ScriptApp.newTrigger('chMorningAll').timeBased().atHour(6).everyDays(1).inTimezone(CH_TZ).create();
+  Logger.log('done');
+}
