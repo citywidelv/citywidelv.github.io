@@ -415,3 +415,68 @@ iframe{width:100%;height:420px;border:1px solid var(--ov-border);border-radius:v
 .lockcard .brands img.ovl{height:var(--lh)}
 @media(min-width:601px){.lockcard .brands img.cw{height:28px}}
 @media(max-width:600px){.brands img.ovl,header.top .brands img.ovl,.lockcard .brands img.ovl{height:calc(var(--lh) * .82)}}
+/* ---------- report board (Dec 30 2026), same cells and colours as the BOXABL patrol board ---------- */
+.board{margin-top:28px}
+.board .bhead .sub{font-size:var(--fs-ui);color:var(--grey);margin:-4px 0 12px}
+#tp .board{margin-top:4px}
+.nightbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.nightbar .btn .i{width:16px;height:16px}
+.nightbar .lbl{font-size:var(--fs-ui);color:var(--grey);margin-left:auto}
+.nightbar input.pick{width:auto;max-width:12em;flex:0 0 auto;padding:8px 10px;border-color:var(--ov-border)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 14px}
+.fig{background:var(--white);border:1px solid var(--ov-border);border-radius:var(--r-card);padding:12px 16px}
+.fig b{display:block;font-size:var(--fs-h1);line-height:1.2;font-variant-numeric:tabular-nums}
+.fig span{font-size:var(--fs-ui);color:var(--grey)}
+.fig.bad b{color:var(--red)}
+.gridwrap{background:var(--white);border:1px solid var(--ov-border);border-radius:var(--r-card);padding:14px;margin-bottom:14px}
+.wk{display:grid;gap:5px;grid-template-columns:7.6em repeat(7,minmax(0,1fr))}
+.wk .corner{grid-column:1;grid-row:1}
+.wk .h{grid-row:1;grid-column:var(--d);font-size:var(--fs-cap);color:var(--grey);text-align:center;padding-bottom:4px;line-height:1.35}
+.wk .h b{display:block;color:var(--black);font-size:var(--fs-ui)}
+.wk .h.now b{color:var(--red)}
+.wk .f{grid-column:1;grid-row:var(--s);font-weight:700;font-size:14px;display:flex;flex-direction:column;justify-content:center;line-height:1.35}
+.wk .f small{font-weight:400;color:var(--grey);font-size:var(--fs-cap)}
+.wk .slot{grid-column:var(--d);grid-row:var(--s);display:flex}
+.cell{flex:1;min-width:0;min-height:66px;border-radius:var(--r-ctl);display:flex;align-items:center;justify-content:center;text-align:center;font-size:var(--fs-cap);line-height:1.3;font-variant-numeric:tabular-nums;background:var(--okbg);color:var(--ok);border:1px solid var(--okline)}
+.cell.miss{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.cell.flag{background:var(--holdbg);border-color:var(--holdline);color:var(--hold)}
+.cell.wait,.cell.held{background:var(--ov-cream);border:1px dashed var(--ov-border);color:#5b5d60}
+.cell.none{background:transparent;border-color:transparent}
+.cell.multi{flex-direction:column;align-items:stretch;gap:2px;padding:2px}
+.chk{flex:1;min-width:0;min-height:44px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;font-size:var(--fs-cap);line-height:1.35;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;touch-action:manipulation}
+.chk b{font-size:var(--fs-ui)}
+.chk .who{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chk .ns{color:#5b5d60}
+.chk.sel{box-shadow:inset 0 0 0 2px currentColor}
+.chk:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+@media(hover:hover){.chk:hover{background:rgba(255,255,255,.75)}}
+.legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:var(--fs-cap);color:var(--grey);margin-top:12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px;background:var(--okbg);border:1px solid var(--ok)}
+.legend i.g{background:var(--holdbg);border-color:var(--hold)}
+.legend i.m{background:var(--red);border-color:var(--red)}
+.legend i.w{background:var(--ov-cream);border:1px dashed var(--grey)}
+#bdt{scroll-margin-top:72px;outline:none}
+#bdt .sec{padding:12px 0 0;border:0;border-top:1px solid var(--ov-border);border-radius:0;margin:14px 0 0}
+#bdt .sec .qa.bad{margin:0}
+#bdt > p{margin-top:14px}
+.rephead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.rephead h2{margin:0}
+.repgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px 16px;margin-bottom:14px;font-size:14px}
+.repgrid span{font-size:var(--fs-cap);color:var(--grey);display:block}
+.bnotes{margin-top:22px}
+@media(max-width:640px){
+  /* a phone turns the week on its side: days go down, shifts go across, nothing to swipe */
+  .wk{grid-template-columns:4.4em repeat(var(--n),minmax(0,1fr))}
+  .wk .h{grid-column:1;grid-row:var(--d);text-align:left;display:flex;flex-direction:column;justify-content:center;padding:0}
+  .wk .f{grid-row:1;grid-column:var(--s);text-align:center;font-size:var(--fs-ui)}
+  .wk .slot{grid-column:var(--s);grid-row:var(--d)}
+  .cell{min-height:56px}
+  .gridwrap{padding:12px 10px}
+  .figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .nightbar .lbl{margin-left:0;flex-basis:100%}
+  .nightbar .btn{flex:1;padding:8px 6px}
+  .nightbar input.pick{flex:1 1 100%;max-width:none}
+}
+.nightbar .btn.ghost:disabled,.nightbar .btn.ghost:disabled:hover{background:var(--white);border-color:var(--border);color:var(--black)}
+.hero:has(+ main.wide) .in{max-width:1080px}
+@media(max-width:640px){.figs:has(> .fig:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}.figs:has(> .fig:nth-child(3):last-child) .fig{padding:10px}}

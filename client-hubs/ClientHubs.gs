@@ -6,7 +6,9 @@
    Visibility: each side sees what it sent. It sees the other side's entries only after City Wide shares them,
    except the forms listed as auto. Keys listed in priv never leave City Wide and the side that typed them.
    Passcodes are made by the script, kept in script properties, and shown only to a signed in City Wide user.
-   Emails: nothing goes to a client or a vendor until emails_live is TRUE on that client's Config tab. */
+   Emails: this module never sends anything by itself (TJ, 12/30/2026). There is no morning email and no alert on a new
+   entry. An email goes out only when a signed in City Wide person fills in Send an update and taps Send. Each one is
+   written to the Sent tab of that client's Sheet. */
 var CH_TZ = 'America/Los_Angeles';
 var CH_ROOT = 'https://citywidelv.github.io/';
 var CH_HUBS = {
@@ -17,7 +19,7 @@ var CH_HUBS = {
     jf: [{ id: '260467241313046', form: 'c_request', site: '' }] },
   cancer: { name: 'Comprehensive Cancer Centers', book: 'CW Cancer Centers Hub', path: 'cancer-centers-hub/', auto: [], schedule: '', since: '',
     jf: [{ id: '252935932465163', form: 'c_request', site: '?' }] },
-  fox5: { name: 'KVVU Fox 5', book: 'CW Fox 5 Hub', path: 'fox5-hub/', auto: ['c_expect', 'c_orders', 'v_incident'],
+  fox5: { board: 'v_shift', ends: { Day: 12, Overnight: 29, Evening: 24 }, name: 'KVVU Fox 5', book: 'CW Fox 5 Hub', path: 'fox5-hub/', auto: ['c_expect', 'c_orders', 'v_incident'],
     schedule: 'Day: Mon Tue Wed Thu Fri; Overnight: Sun Mon Tue Wed Thu; Evening: Fri Sat', since: '',
     jf: [{ id: '240787291567065', form: 'v_shift', site: '?' }] },
   amplus: { name: 'Amplus Academy', book: 'CW Amplus Academy Hub', path: 'amplus-hub/', auto: ['c_schedule'],
@@ -25,18 +27,16 @@ var CH_HUBS = {
     jf: [{ id: '262735922298165', form: 'v_doors', site: '?' }] }
 };
 var CH_HEADERS = ['id', 'created_at', 'form', 'title', 'side', 'by', 'site', 'day', 'line', 'flag', 'status', 'shared', 'reply', 'cw_note', 'answers', 'photos', 'updated_at', 'source'];
-var CH_PRIV = { client: ['by', 'parts', 'internal'], vendor: ['by', 'reach', 'invoice', 'internal'] };
+var CH_PRIV = { client: ['by', 'reach', 'parts', 'internal'], vendor: ['by', 'reach', 'invoice', 'internal'] };
 var CH_CFG = [
-  ['emails_live', 'FALSE', 'When off, every email goes to the test address only.'],
-  ['test_to', 'tjroberts@gocitywide.com', 'Who gets the test emails.'],
-  ['notify_to', '', 'City Wide people told about each new request, problem or flagged report. Commas between emails.'],
-  ['client_to', '', 'Client contacts who get the morning summary.'],
-  ['vendor_to', '', 'The vendor owner who gets customer messages each morning.'],
+  ['client_to', '', 'Customer emails, filled in for you when you send an update. Commas between emails.'],
+  ['vendor_to', '', 'The vendor owner, filled in for you when you send an update.'],
   ['share_reports', 'review', 'How vendor reports reach the customer.'],
   ['schedule', '', 'Expected reports, such as Durango: Mon Tue Wed Thu Fri; Rainbow: Mon Wed Fri. Blank turns off missing report checks.'],
   ['vendor_since', '', 'YYYY-MM-DD the current vendor started. The vendor never sees anything dated before it.'],
-  ['reply_to', 'lvservicecall@gocitywide.com', 'Where replies to hub emails go.']
+  ['reply_to', 'lvservicecall@gocitywide.com', 'Where replies to an update go.']
 ];
+var CH_KEYS = CH_CFG.map(function (r) { return r[0]; });
 
 function chDispatch(d) {
   var k = String(d.kind || ''), id = String(d.hub || ''), h = CH_HUBS.hasOwnProperty(id) ? CH_HUBS[id] : null;
@@ -50,13 +50,14 @@ function chDispatch(d) {
   if (k === 'ch_save') return chSave_(id, role, d);
   if (k === 'ch_photo_put') return chPhotoPut_(id, role, d);
   if (k === 'ch_photo') return chPhotoGet_(id, role, d);
+  if (k === 'ch_board') return chBoard_(id, role, String(d.week || ''));
   if (role !== 'team') return { ok: false, error: 'City Wide only.' };
   if (k === 'ch_update') return chUpdate_(id, d);
-  if (k === 'ch_share_clean') return chShareClean_(id);
-  if (k === 'ch_config') return { ok: true, rows: chCfgRows_(id), access: chAccess_(id), sheet: chSS_(id).getUrl() };
+  if (k === 'ch_share_clean') return chShareClean_(id, String(d.from || ''), String(d.to || ''));
+  if (k === 'ch_config') return { ok: true, rows: chCfgRows_(id).filter(function (r) { return CH_KEYS.indexOf(r.key) >= 0; }).map(function (r) { r.help = CH_CFG[CH_KEYS.indexOf(r.key)][2]; return r; }), access: chAccess_(id), sheet: chSS_(id).getUrl() };
   if (k === 'ch_config_set') return chCfgSet_(id, String(d.key || ''), String(d.value === undefined ? '' : d.value));
   if (k === 'ch_new_code') { chNewCode_(id, d.side === 'vendor' ? 'VENDOR' : 'CLIENT'); return { ok: true, access: chAccess_(id) }; }
-  if (k === 'ch_mail') return chMorning_(id, d.send ? 'test' : 'dry');
+  if (k === 'ch_mail') return chMail_(id, d);
   if (k === 'ch_sync') return { ok: true, added: chSync_(id) };
   return { ok: false, error: 'unknown kind' };
 }
@@ -134,11 +135,10 @@ function chCfgRows_(id) { var v = chSS_(id).getSheetByName('Config').getDataRang
 function chCfg_(id) { var o = {}; chCfgRows_(id).forEach(function (r) { o[r.key] = r.value; }); return o; }
 function chCfgSet_(id, key, value) {
   var rows = chCfgRows_(id), at = -1; rows.forEach(function (r, i) { if (r.key === key) at = i; });
-  if (at < 0) return { ok: false, error: 'No setting called ' + key + '.' };
+  if (at < 0 || CH_KEYS.indexOf(key) < 0) return { ok: false, error: 'No setting called ' + key + '.' };
   value = value.trim();
   if (/_to$/.test(key) && value) { var bad = value.split(/[,;\s]+/).filter(function (x) { return x && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x); }); if (bad.length) return { ok: false, error: bad[0] + ' is not a full email address.' }; }
-  if (key === 'emails_live') value = /^true$/i.test(value) ? 'TRUE' : 'FALSE';
-  if (key === 'share_reports') value = /^auto$/i.test(value) ? 'auto' : 'review';
+  if (key === 'share_reports') value = /^(auto|all)$/i.test(value) ? value.toLowerCase() : 'review';
   if (key === 'vendor_since' && value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return { ok: false, error: 'Use a date like 2026-10-02.' };
   chSS_(id).getSheetByName('Config').getRange(at + 2, 2).setNumberFormat('@').setValue(chCell_(value, 1000));
   return { ok: true, rows: chCfgRows_(id) };
@@ -149,10 +149,10 @@ function chSees_(o, role, cfg) {
   if (role === 'team') return true;
   if (o.side === 'cw') return o.form === 'w_' + role;
   if (role === 'vendor' && cfg.vendor_since && (o.day || o.created_at.slice(0, 10)) < cfg.vendor_since) return false;
-  return o.side === role || o.shared;
+  return o.side === role || o.shared || (role === 'client' && cfg.share_reports === 'all');
 }
 function chShort_(o, role) {
-  var own = o.side === role || role === 'team', x = { id: o.id, at: o.created_at, form: o.form, title: o.title, side: o.side, by: own || o.side === 'cw' ? o.by : '', site: o.site, day: o.day, line: o.line, flag: o.flag, status: o.status, shared: o.shared, reply: own ? o.reply : '', photos: chPh_(o).length, source: o.source };
+  var own = o.side === role || role === 'team', x = { id: o.id, at: o.created_at, form: o.form, title: o.title, side: o.side, by: own || o.side === 'cw' ? o.by : '', site: o.site, day: o.day, line: o.line, flag: o.flag, status: o.status, shared: o.shared || !own, reply: own ? o.reply : '', photos: chPh_(o).length, source: o.source };
   if (role === 'team') x.cw_note = o.cw_note;
   return x;
 }
@@ -161,7 +161,7 @@ function chHome_(id, role) {
   var cfg = chCfg_(id), all = chAll_(id).filter(function (o) { return chSees_(o, role, cfg); });
   all.sort(function (a, b) { return a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0; });
   var out = { ok: true, role: role, total: all.length, entries: all.slice(0, role === 'team' ? 250 : 120).map(function (o) { return chShort_(o, role); }) };
-  if (role === 'team') { out.missing = chMissing_(id, cfg, all); out.live = cfg.emails_live === 'TRUE'; }
+  if (role === 'team') { out.missing = chMissing_(id, cfg, all); out.to = { client: cfg.client_to || '', vendor: cfg.vendor_to || '' }; }
   return out;
 }
 function chGet_(id, role, eid) {
@@ -173,9 +173,42 @@ function chGet_(id, role, eid) {
   x.photos = x.pics.length;
   return { ok: true, entry: x };
 }
+function chPlan_(cfg) { return String(cfg.schedule || '').split(';').map(function (p) { var m = p.split(':'); return { site: (m[0] || '').trim(), days: (m[1] || '').match(/Sun|Mon|Tue|Wed|Thu|Fri|Sat/g) || [] }; }).filter(function (p) { return p.site && p.days.length; }); }
+/* One week of reports, Sunday to Saturday, one row per shift. The customer sees shared reports only and is never told a
+   report is missing or being held, unless Sharing reports is set to all. */
+function chBoard_(id, role, week) {
+  var h = CH_HUBS[id], key = h.board; if (!key) return { ok: false, error: 'This hub has no report board.' };
+  var cfg = chCfg_(id), all = chAll_(id), names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], now = new Date(), today = bxYmd_(now), hour = +Utilities.formatDate(now, CH_TZ, 'H');
+  var open = role !== 'client' || cfg.share_reports === 'all', sun = function (y) { return bxAddDays_(y, -bxDow_(y)); }, gap = function (a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5); };
+  var seen = all.filter(function (o) { return chSees_(o, role, cfg); }), first = '', start = '';
+  all.forEach(function (o) { if (o.form === key && o.day && (!start || o.day < start)) start = o.day; });
+  seen.forEach(function (o) { if (o.form === key && o.day && (!first || o.day < first)) first = o.day; });
+  if (role === 'vendor' && cfg.vendor_since && cfg.vendor_since > start) start = cfg.vendor_since;
+  var cur = sun(today); week = /^\d{4}-\d{2}-\d{2}$/.test(week) ? sun(week) : cur; if (week > cur) week = cur;
+  var days = [], plan = chPlan_(cfg), rows = plan.map(function (p) { return p.site; }), inWeek = function (o) { return o.day >= days[0] && o.day <= days[6]; };
+  for (var i = 0; i < 7; i++) days.push(bxAddDays_(week, i));
+  var reps = seen.filter(function (o) { return o.form === key && inWeek(o); });
+  reps.forEach(function (o) { var s = o.site || 'Shift not given'; if (rows.indexOf(s) < 0) rows.push(s); });
+  var fig = { due: 0, got: 0, missed: 0, flagged: reps.filter(function (o) { return o.flag; }).length, reports: reps.length };
+  var grid = rows.map(function (site) {
+    var p = plan.filter(function (x) { return x.site === site; })[0], end = (h.ends && h.ends[site]) || 32;
+    return { site: site, cells: days.map(function (y, n) {
+      var mine = reps.filter(function (o) { return o.day === y && (o.site || 'Shift not given') === site; }).sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; });
+      var due = !!p && p.days.indexOf(names[n]) >= 0, over = gap(y, today) * 24 + hour > end, st = mine.length ? 'in' : !due || !start || y < start ? 'none' : !over ? 'wait' : open ? 'miss' : 'held';
+      if (due && over && start && y >= start) { fig.due++; if (mine.length) fig.got++; else fig.missed++; }
+      return { day: y, st: st, reps: mine.map(function (o) { var x = { id: o.id, at: o.created_at, flag: o.flag }; if (role !== 'client') { x.by = o.by; x.shared = o.shared || cfg.share_reports === 'all'; } return x; }) };
+    }) };
+  });
+  if (!open) { delete fig.due; delete fig.got; delete fig.missed; }
+  var notes = seen.filter(function (o) { return inWeek(o) && (o.form === key || o.form === 'v_incident'); }).sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : a.created_at < b.created_at ? 1 : -1; });
+  fig.incidents = notes.filter(function (o) { return o.form === 'v_incident'; }).length;
+  var out = { ok: true, week: week, current: cur, first: first ? sun(first) : cur, days: days, today: today, rows: grid, fig: fig, open: open, notes: notes.map(function (o) { return chShort_(o, role); }) };
+  if (role === 'team') out.clean = cfg.share_reports === 'all' ? 0 : reps.filter(function (o) { return !o.flag && !o.shared; }).length;
+  return out;
+}
 /* Dates in the last two weeks with a scheduled report and nothing on file. Counting starts at the first report. */
 function chMissing_(id, cfg, all) {
-  var plan = String(cfg.schedule || '').split(';').map(function (p) { var m = p.split(':'); return { site: (m[0] || '').trim(), days: (m[1] || '').match(/Sun|Mon|Tue|Wed|Thu|Fri|Sat/g) || [] }; }).filter(function (p) { return p.site && p.days.length; });
+  var plan = chPlan_(cfg);
   if (!plan.length) return [];
   var key = id === 'fox5' ? 'v_shift' : 'v_night', got = {}, first = '';
   all.forEach(function (o) { if (o.form !== key) return; got[o.site + '|' + o.day] = 1; if (o.day && (!first || o.day < first)) first = o.day; });
@@ -198,7 +231,6 @@ function chSave_(id, role, d) {
   var o = { id: eid, created_at: now.toISOString(), form: form, title: String(d.title || form).slice(0, 80), side: side, by: String(d.by || '').slice(0, 80), site: String(d.site || '').slice(0, 80), day: /^\d{4}-\d{2}-\d{2}$/.test(d.day || '') ? d.day : bxYmd_(now), line: String(d.line || '').slice(0, 300), flag: !!d.flag, status: 'new', shared: side === 'cw' || h.auto.indexOf(form) >= 0 || (side === 'vendor' && cfg.share_reports === 'auto' && clean), reply: '', cw_note: '', answers: js, photos: '[]', updated_at: now.toISOString(), source: 'hub' };
   var lock = LockService.getScriptLock(); lock.waitLock(25000);
   try { if (chFind_(id, eid)) return { ok: true, id: eid, again: true }; chAppend_(id, [o]); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
-  if (side !== 'cw' && (side === 'client' || o.flag)) { try { chNotify_(id, o, cfg); } catch (e) {} }
   return { ok: true, id: eid };
 }
 function chUpdate_(id, d) {
@@ -211,12 +243,13 @@ function chUpdate_(id, d) {
   chSet_(id, o._row, set); SpreadsheetApp.flush();
   return { ok: true, entry: chShort_(chFind_(id, o.id), 'team') };
 }
-function chShareClean_(id) {
-  var n = 0, lock = LockService.getScriptLock(); lock.waitLock(25000);
+/* Shares reports with nothing flagged. With dates it covers that range and the old Jotform reports too. */
+function chShareClean_(id, from, to) {
+  var key = CH_HUBS[id].board, n = 0, lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
     var sh = chTab_(id), last = sh.getLastRow(); if (last < 2) return { ok: true, shared: 0 };
     var a = chAll_(id), cs = CH_HEADERS.indexOf('shared') + 1, st = CH_HEADERS.indexOf('status') + 1, S = sh.getRange(2, cs, last - 1, 1), T = sh.getRange(2, st, last - 1, 1), sv = S.getValues(), tv = T.getValues();
-    a.forEach(function (o) { if (o.side === 'vendor' && !o.flag && !o.shared && o.source === 'hub') { sv[o._row - 2][0] = 'yes'; if (o.status === 'new') tv[o._row - 2][0] = 'seen'; n++; } });
+    a.forEach(function (o) { if (o.side === 'vendor' && !o.flag && !o.shared && (from ? o.form === key && o.day >= from && o.day <= to : o.source === 'hub')) { sv[o._row - 2][0] = 'yes'; if (o.status === 'new') tv[o._row - 2][0] = 'seen'; n++; } });
     if (n) { S.setValues(sv); T.setValues(tv); }
   } finally { lock.releaseLock(); }
   return { ok: true, shared: n };
@@ -372,37 +405,33 @@ function chTick() { var t = Date.now(); Object.keys(CH_HUBS).forEach(function (i
 
 /* ---------- email ---------- */
 function chShell_(id, title, inner, hash, label) { return bxShell_(title, inner, label).split(BX_HUB).join(CH_ROOT + CH_HUBS[id].path + (hash || '')); }
-function chSend_(id, cfg, to, subject, html) {
-  var live = cfg.emails_live === 'TRUE', list = bxEmails_(live ? to : cfg.test_to); if (!list.length) return 0;
-  MailApp.sendEmail({ to: list.join(','), subject: (live ? '' : '[TEST] ') + subject, htmlBody: html, name: 'City Wide Facility Solutions', replyTo: cfg.reply_to || 'lvservicecall@gocitywide.com' });
-  return list.length;
+function chRowsHtml_(rows, empty, side) { return rows.length ? '<table style="width:100%;border-collapse:collapse;font-size:14px;">' + rows.map(function (o) { return '<tr><td style="padding:8px 0;border-top:1px solid #e5e5e5;"><b>' + bxEsc_(o.title) + '</b>' + (o.site ? ', ' + bxEsc_(o.site) : '') + (o.day ? ', ' + bxEsc_(Utilities.formatDate(new Date(o.day + 'T12:00:00Z'), 'UTC', 'EEE MMM d')) : '') + '<br>' + bxEsc_(o.line) + (o.reply && o.side === side ? '<br>City Wide: ' + bxEsc_(o.reply) : '') + '</td></tr>'; }).join('') + '</table>' : '<p style="font-size:14px;margin:0;">' + bxEsc_(empty) + '</p>'; }
+/* The only thing that emails anyone. A City Wide person picks the side, the dates or one report, adds a note, looks at the
+   preview and taps Send. It holds only what that side can already see on the hub. */
+function chMail_(id, d) {
+  var h = CH_HUBS[id], cfg = chCfg_(id), side = d.side === 'vendor' ? 'vendor' : 'client', note = String(d.note || '').trim().slice(0, 3000), by = String(d.by || '').trim().slice(0, 60);
+  var ymd = /^\d{4}-\d{2}-\d{2}$/, from = ymd.test(d.from || '') ? d.from : '', to = ymd.test(d.to || '') ? d.to : bxYmd_(new Date()), rows = [];
+  if (d.id) { var one = chFind_(id, String(d.id)); if (!one || !chSees_(one, side, cfg)) return { ok: false, error: 'The ' + (side === 'client' ? 'customer' : 'vendor') + ' cannot see that report yet. Share it first.' }; rows = [one]; }
+  else if (from) rows = chAll_(id).filter(function (o) { var y = o.day || o.created_at.slice(0, 10); return chSees_(o, side, cfg) && y >= from && y <= to; }).reverse();
+  var total = rows.length; rows = rows.slice(0, 40);
+  var inner = (note ? '<p style="font-size:15px;margin:0 0 14px;">' + bxEsc_(note).replace(/\n/g, '<br>') + '</p>' : '') + (from || d.id ? chRowsHtml_(rows, 'Nothing on file for those dates.', side) : '') + (total > rows.length ? '<p style="font-size:14px;">The other ' + (total - rows.length) + ' are on the hub.</p>' : '') + (by ? '<p style="font-size:14px;margin:14px 0 0;">' + bxEsc_(by) + '<br>City Wide Facility Solutions</p>' : '');
+  var subject = String(d.subject || '').replace(/\s+/g, ' ').trim().slice(0, 120) || h.name + ' update from City Wide', html = chShell_(id, h.name + ' update', inner, d.id ? '#/r/' + rows[0].id : '#/' + side, 'Open the hub');
+  if (!d.send) return { ok: true, n: total, subject: subject, html: html };
+  if (!note && !total) return { ok: false, error: 'There is nothing to send. Write a note or pick other dates.' };
+  if (!by) return { ok: false, error: 'Add your name.' };
+  var parts = String(d.to_list || '').split(/[,;\s]+/).filter(Boolean), list = bxEmails_(d.to_list); if (!parts.length) return { ok: false, error: 'Add an email address.' };
+  if (parts.length !== list.length) return { ok: false, error: 'One of the email addresses is not complete.' }; if (list.length > 10) return { ok: false, error: 'Ten addresses at most.' };
+  var c = CacheService.getScriptCache(), ck = 'ch_mail_' + id + '_' + String(d.key || '').replace(/[^a-z0-9]/g, '').slice(0, 30); if (!d.key) return { ok: false, error: 'Refresh the page and try again.' };
+  if (c.get(ck)) return { ok: true, sent: list, again: true }; c.put(ck, '1', 21600);
+  try { MailApp.sendEmail({ to: list.join(','), subject: subject, htmlBody: html, name: 'City Wide Facility Solutions', replyTo: cfg.reply_to || 'lvservicecall@gocitywide.com' }); } catch (e) { c.remove(ck); return { ok: false, error: 'The email did not go out. Check the addresses and try again.' }; }
+  try { var ss = chSS_(id), log = ss.getSheetByName('Sent'); if (!log) { log = ss.insertSheet('Sent'); log.getRange(1, 1, 1, 6).setValues([['sent_at', 'by', 'side', 'to', 'subject', 'note']]).setFontWeight('bold'); } log.getRange(log.getLastRow() + 1, 1, 1, 6).setNumberFormat('@').setValues([[new Date().toISOString(), chCell_(by), side, chCell_(list.join(', ')), chCell_(subject), chCell_(note, 3000)]]); } catch (e) {}
+  return { ok: true, sent: list };
 }
-function chNotify_(id, o, cfg) {
-  if (cfg.emails_live === 'TRUE' && !cfg.notify_to) return;
-  var h = CH_HUBS[id], inner = '<p style="font-size:14px;margin:0 0 10px;">' + (o.side === 'client' ? 'From the customer' : 'From the vendor') + (o.site ? ', ' + bxEsc_(o.site) : '') + '.</p><p style="font-size:15px;margin:0;"><b>' + bxEsc_(o.line || o.title) + '</b></p>';
-  chSend_(id, cfg, cfg.notify_to, h.name + ': ' + o.title + (o.flag ? ' needs a look' : ''), chShell_(id, h.name + ', ' + o.title, inner, '#/r/' + o.id, 'Open it in the hub'));
-}
-function chRowsHtml_(rows, empty) { return rows.length ? '<table style="width:100%;border-collapse:collapse;font-size:14px;">' + rows.map(function (o) { return '<tr><td style="padding:8px 0;border-top:1px solid #e5e5e5;"><b>' + bxEsc_(o.title) + '</b>' + (o.site ? ', ' + bxEsc_(o.site) : '') + '<br>' + bxEsc_(o.line) + (o.reply ? '<br>City Wide: ' + bxEsc_(o.reply) : '') + '</td></tr>'; }).join('') + '</table>' : '<p style="font-size:14px;margin:0;">' + bxEsc_(empty) + '</p>'; }
-function chMorning_(id, mode) {
-  var h = CH_HUBS[id], cfg = chCfg_(id), all = chAll_(id), cut = Date.now() - 864e5, day = all.filter(function (o) { return Date.parse(o.created_at) > cut || (Date.parse(o.updated_at) > cut && o.source === 'hub'); });
-  var miss = chMissing_(id, cfg, all).filter(function (m) { return m.day === bxAddDays_(bxYmd_(new Date()), -1); });
-  var cl = day.filter(function (o) { return chSees_(o, 'client', cfg); }), vn = day.filter(function (o) { return chSees_(o, 'vendor', cfg) && o.side !== 'vendor'; });
-  var cityHtml = chRowsHtml_(day, 'Nothing new since yesterday morning.') + (miss.length ? '<p style="font-size:14px;"><b>No report on file last night:</b> ' + bxEsc_(miss.map(function (m) { return m.site; }).join(', ')) + '</p>' : '');
-  var mails = [
-    { who: 'City Wide', to: cfg.notify_to, n: day.length + miss.length, subject: h.name + ' morning recap', html: chShell_(id, h.name + ' morning recap', cityHtml, '#/cw', 'Open the City Wide view') },
-    { who: 'Customer', to: cfg.client_to, n: cl.length, subject: 'Your City Wide update', html: chShell_(id, 'Your update from City Wide', chRowsHtml_(cl, 'Nothing new since yesterday morning.'), '#/client', 'Open your hub') },
-    { who: 'Vendor', to: cfg.vendor_to, n: vn.length, subject: h.name + ' notes for tonight', html: chShell_(id, 'Notes for tonight', chRowsHtml_(vn, 'No new notes from the customer.'), '#/vendor', 'Open the vendor side') }];
-  if (mode === 'test') { var t = {}; for (var k in cfg) t[k] = cfg[k]; t.emails_live = 'FALSE'; mails.forEach(function (m) { chSend_(id, t, '', m.who + ' copy: ' + m.subject, m.html); }); }
-  if (mode === 'live' && cfg.emails_live === 'TRUE') mails.forEach(function (m) { if (m.n && m.to) chSend_(id, cfg, m.to, m.subject, m.html); });
-  return { ok: true, sent: mode !== 'dry', mails: mails.map(function (m) { return { who: m.who, to: m.to, subject: m.subject, html: m.html }; }) };
-}
-function chMorningAll() { Object.keys(CH_HUBS).forEach(function (id) { try { if (chCfg_(id).emails_live === 'TRUE') chMorning_(id, 'live'); } catch (e) { Logger.log(id + ' ' + e); } }); }
 
-/* Run once from the editor. Makes the five Sheets, folders and passcodes, then sets the two triggers. Safe to run again. */
+/* Run once from the editor. Makes the five Sheets, folders and passcodes, then sets the one trigger, which reads Jotform and sends no email. Safe to run again. */
 function chSetup() {
   Object.keys(CH_HUBS).forEach(function (id) { chSS_(id); chAccess_(id); Logger.log(id + ' ready, added ' + chSync_(id)); });
   ScriptApp.getProjectTriggers().forEach(function (t) { if (/^(chTick|chMorningAll)$/.test(t.getHandlerFunction())) ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('chTick').timeBased().everyMinutes(15).create();
-  ScriptApp.newTrigger('chMorningAll').timeBased().atHour(6).everyDays(1).inTimezone(CH_TZ).create();
-  Logger.log('done');
+  Logger.log('triggers now: ' + ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }).join(', '));
 }
