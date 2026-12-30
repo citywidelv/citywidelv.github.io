@@ -128,7 +128,7 @@ function chAppend_(id, rows) {
     return CH_HEADERS.map(function (h) { var v = o[h]; if (h === 'flag' || h === 'shared') v = v ? 'yes' : ''; return chCell_(v, h === 'answers' ? 48000 : h === 'photos' ? 20000 : 2000); });
   }));
 }
-function chSet_(id, row, o) { var sh = chTab_(id); for (var k in o) { var c = CH_HEADERS.indexOf(k); if (c < 0) continue; var v = o[k]; if (k === 'flag' || k === 'shared') v = v ? 'yes' : ''; sh.getRange(row, c + 1).setValue(chCell_(v, k === 'photos' ? 20000 : 2000)); } }
+function chSet_(id, row, o) { var sh = chTab_(id); for (var k in o) { var c = CH_HEADERS.indexOf(k); if (c < 0) continue; var v = o[k]; if (k === 'flag' || k === 'shared') v = v ? 'yes' : ''; sh.getRange(row, c + 1).setValue(chCell_(v, k === 'photos' ? 20000 : k === 'answers' ? 48000 : 2000)); } }
 
 function chCfgRows_(id) { var v = chSS_(id).getSheetByName('Config').getDataRange().getValues(); v.shift(); return v.filter(function (r) { return r[0]; }).map(function (r) { return { key: String(r[0]), value: String(r[1]).trim(), help: String(r[2]) }; }); }
 function chCfg_(id) { var o = {}; chCfgRows_(id).forEach(function (r) { o[r.key] = r.value; }); return o; }
@@ -269,6 +269,8 @@ function chJfParse_(id, f, s) {
   qs.forEach(function (q) {
     var t = String(q.type || ''), text = chPlain_(q.text).replace(/[:?]?\s*$/, function (m) { return /\?/.test(m) ? '?' : ''; }), v = q.answer;
     if (/head|button|text$|captcha|image|divider|pagebreak|signature/.test(t) && t !== 'control_textbox' && t !== 'control_textarea') return;
+    /* form plumbing, not answers: hidden sender fields, calculations, blank labels and the Friday questions that only open more items */
+    if (!text || /^sender( name| email)?$|^calculation$|^is it (the last )?friday/i.test(text) || /calculation|widget_hidden/.test(t) || /^FORMAT\(/.test(chPlain_(v)) || /^lvservicecall@/i.test(chPlain_(v))) return;
     if (/email|phone/.test(t) || /e-?mail|phone number/i.test(text)) { o.items.push({ k: 'reach', q: text, a: chPlain_(q.prettyFormat || v) }); return; }
     if (/fileupload|imageupload/.test(t) || /jotform\.com\/uploads\//.test(chPlain_(v))) { (Array.isArray(v) ? v : [v]).forEach(function (u) { if (/^https:/.test(String(u))) o.pics.push({ p: 'pjf' + String(s.id).slice(-8) + o.pics.length, f: 'jf', t: text.slice(0, 60), u: String(u) }); }); return; }
     if (/fullname/.test(t) || (!o.by && /name/i.test(text) && !/center|site|account/i.test(text))) { o.by = chPlain_(q.prettyFormat || v).slice(0, 80); return; }
@@ -277,13 +279,14 @@ function chJfParse_(id, f, s) {
     if (v && typeof v === 'object' && !Array.isArray(v) && !/datetime|time|address/.test(t)) { Object.keys(v).forEach(function (k) { var a = chPlain_(v[k]); if (a) o.items.push({ k: 'jf', q: k, a: a }); }); return; }
     o.items.push({ k: /invoic/i.test(text) ? 'invoice' : 'jf', q: text, a: chPlain_(/datetime|time/.test(t) && q.prettyFormat ? q.prettyFormat : v).slice(0, 3000) });
   });
-  o.items.forEach(function (i) { if (/^yes$/i.test(i.a)) o.yes++; if (/^no$/i.test(i.a)) { o.no++; if (!/damage|irregular|incident|turned|escort|alarm|oddit|door problem/i.test(i.q)) i.b = 1; } });
+  o.items.forEach(function (i) { if (/^yes$/i.test(i.a)) o.yes++; if (/^no$/i.test(i.a)) { o.no++; if (!/damage|irregular|incident|turned|escort|alarm|oddit|door problem|guest|talent|visitor/i.test(i.q)) i.b = 1; } });
   o.flag = o.items.some(function (i) { return i.b || (/^yes$/i.test(i.a) && /damage|irregular|incident|oddit|door problem|not locked|propped open/i.test(i.q)); });
   if (id === 'fox5') o.site = chFoxShift_(o.site, at, o.day);
   if (id === 'amplus') o.site = /rainbow/i.test(o.site) ? 'Rainbow' : /durango/i.test(o.site) ? 'Durango' : o.site;
-  o.at = at;
+  o.at = at; o.doors = f.form === 'v_doors';
   if (!o.day) o.day = bxYmd_(new Date(at.getTime() - (f.form === 'v_night' ? 6 : 0) * 36e5));
-  if (id === 'fox5' && o.site === 'Overnight' && +Utilities.formatDate(at, CH_TZ, 'H') < 12) o.day = bxAddDays_(bxYmd_(at), -1);
+  if (id === 'fox5' && ((o.site === 'Overnight' && +Utilities.formatDate(at, CH_TZ, 'H') < 12) || (o.site === 'Evening' && +Utilities.formatDate(at, CH_TZ, 'H') < 3))) o.day = bxAddDays_(bxYmd_(at), -1);
+  if (id === 'amplus') { o.items.forEach(function (i) { if (/^(doors checked|doors locked|no doors propped open)$/i.test(i.q) && !/^i checked every|^every door|^no doors were propped/i.test(i.a)) i.b = 1; }); o.flag = o.flag || o.items.some(function (i) { return i.b; }); }
   return o;
 }
 /* The guard form only says First or Second shift, so the time it was sent decides which shift it was. */
@@ -291,11 +294,26 @@ function chFoxShift_(label, at, day) {
   if (/evening/i.test(label)) return 'Evening';
   var h = +Utilities.formatDate(at, CH_TZ, 'H'), dow = bxDow_(bxYmd_(at));
   if (h >= 8 && h < 17) return 'Day';
-  if (h >= 17 && h < 23) return dow === 5 || dow === 6 ? 'Evening' : 'Overnight';
+  if (h >= 17) return dow === 5 || dow === 6 ? 'Evening' : 'Overnight';
   if (h < 3 && (dow === 6 || dow === 0)) return 'Evening';
   return 'Overnight';
 }
-function chJfLine_(o) { var bad = o.items.filter(function (i) { return i.b; }); return o.yes + ' marked yes' + (bad.length ? ', ' + bad.length + ' marked no. ' + bad[0].q.slice(0, 90) : ''); }
+function chJfLine_(o) { var bad = o.items.filter(function (i) { return i.b; }); if (o.doors) return bad.length ? bad[0].a.slice(0, 200) : 'Every door checked and locked. None propped open.'; return o.yes + ' marked yes' + (bad.length ? ', ' + bad.length + ' marked no. ' + bad[0].q.slice(0, 90) : ''); }
+function chJfSum_(f, o) {
+  var txt = o.items.filter(function (i) { return i.k === 'jf' && i.a !== o.site && !/^(yes|no)$/i.test(i.a) && i.a.length > 12; }), first = txt.filter(function (i) { return /detail|feedback|describe|observ/i.test(i.q); })[0] || txt[0];
+  return (f.form.charAt(0) === 'c' || f.form === 'v_shift') && first ? first.a.slice(0, 200) : chJfLine_(o);
+}
+/* Run from the editor after a change to how Jotform answers are read. Keeps status, sharing, replies, notes and photos. */
+function chReparse() {
+  Object.keys(CH_HUBS).forEach(function (id) {
+    var rows = {}, n = 0; chAll_(id).forEach(function (o) { if (o.source === 'jotform') rows[o.id] = o; });
+    CH_HUBS[id].jf.forEach(function (f) { bxJfPage_(f, 0, '').forEach(function (s) {
+      var x = rows['ejf' + s.id]; if (!x) return; var o = chJfParse_(id, f, s), js = JSON.stringify([{ s: 'Answers', i: o.items }]); if (js.length > 47000) return;
+      chSet_(id, x._row, { by: o.by, site: o.site, day: o.day, line: chJfSum_(f, o), flag: o.flag, answers: js }); n++;
+    }); });
+    Logger.log(id + ' read again ' + n);
+  });
+}
 function chSync_(id) {
   var h = CH_HUBS[id], added = 0, live = chP_('CH_' + id.toUpperCase() + '_LIVE_AT'); chSS_(id);
   live = chP_('CH_' + id.toUpperCase() + '_LIVE_AT');
@@ -307,9 +325,8 @@ function chSync_(id) {
       page.forEach(function (s) {
         var eid = 'ejf' + s.id; if (have[eid] || String(s.status || '') !== 'ACTIVE') return; have[eid] = 1;
         var o = chJfParse_(id, f, s), side = f.form.charAt(0) === 'c' ? 'client' : 'vendor', at = o.at.toISOString(), old = at < live;
-        var txt = o.items.filter(function (i) { return i.k === 'jf' && i.a !== o.site && !/^(yes|no)$/i.test(i.a) && i.a.length > 12; }), first = txt.filter(function (i) { return /detail|feedback|describe|observ/i.test(i.q); })[0] || txt[0];
         var js = JSON.stringify([{ s: 'Answers', i: o.items }]); if (js.length > 47000) js = JSON.stringify([{ s: 'Answers', i: o.items.slice(0, 60) }]).slice(0, 47000);
-        add.push({ id: eid, created_at: at, form: f.form, title: { v_night: 'Nightly checklist', v_shift: 'Shift report', v_doors: 'Door check' }[f.form] || 'Request', side: side, by: o.by, site: o.site, day: o.day, line: (side === 'client' || f.form === 'v_shift') && first ? first.a.slice(0, 200) : chJfLine_(o), flag: o.flag, status: old ? 'closed' : 'new', shared: false, reply: '', cw_note: '', answers: js, photos: JSON.stringify(o.pics.slice(0, 40)), updated_at: at, source: 'jotform' });
+        add.push({ id: eid, created_at: at, form: f.form, title: { v_night: 'Nightly checklist', v_shift: 'Shift report', v_doors: 'Door check' }[f.form] || 'Request', side: side, by: o.by, site: o.site, day: o.day, line: chJfSum_(f, o), flag: o.flag, status: old ? 'closed' : 'new', shared: false, reply: '', cw_note: '', answers: js, photos: JSON.stringify(o.pics.slice(0, 40)), updated_at: at, source: 'jotform' });
       });
       if (page.length < 1000) break;
     }
