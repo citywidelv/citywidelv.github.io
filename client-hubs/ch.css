@@ -410,3 +410,8 @@ iframe{width:100%;height:420px;border:1px solid var(--ov-border);border-radius:v
 .tel{white-space:nowrap}
 .ehead + .lead{margin-top:8px}
 @media(max-width:600px){header.top .bar .back + .brands img.cw{height:19px}header.top .bar .back + .brands .wm{font-size:var(--fs-ui)}}
+/* customer logos: each sets its own height in --lh (ch.js) so wide and tall marks read at the same weight */
+.brands img.ovl,header.top .brands img.ovl{height:var(--lh);flex:none}
+.lockcard .brands img.ovl{height:var(--lh)}
+@media(min-width:601px){.lockcard .brands img.cw{height:28px}}
+@media(max-width:600px){.brands img.ovl,header.top .brands img.ovl,.lockcard .brands img.ovl{height:calc(var(--lh) * .82)}}

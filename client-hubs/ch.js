@@ -43,7 +43,9 @@
   function call(kind, x){ var s = sess() || {}, b = { kind:kind, passcode:s.p || "" }; for(var k in (x || {})) b[k] = x[k];
     return post(b).then(function(r){ if(r && !r.ok && r.error === "locked"){ signOut(); gate("Your sign in ended. Enter the passcode again."); throw new Error("Signed out."); } if(!r || !r.ok) throw new Error((r && r.error) || "That did not go through. Try again."); return r; },
       function(){ throw new Error("No connection. Check the signal and try again."); }); }
-  function brands(sm){ return '<div class="brands"><img class="cw" src="' + LOGO + '" alt="City Wide Facility Solutions" width="214" height="30"><span class="div"></span><span class="wm">' + esc(sm ? H.short : H.word) + '</span></div>'; }
+  /* customer logos: file in client-hubs/logos and its header height. A hub with no entry shows its name as text. */
+  var MARK = ({ infinity:["infinity.png", 44], stile:["stile.png", 34], cancer:["cancer-centers.png", 32], fox5:["fox5.svg", 34], amplus:["amplus.png", 42] })[H.id];
+  function brands(sm){ return '<div class="brands"><img class="cw" src="' + LOGO + '" alt="City Wide Facility Solutions" width="214" height="30"><span class="div"></span>' + (MARK ? '<img class="ovl" src="../client-hubs/logos/' + MARK[0] + '" alt="' + esc(H.name) + '" style="--lh:' + MARK[1] + 'px">' : '<span class="wm">' + esc(sm ? H.short : H.word) + '</span>') + '</div>'; }
   function gate(msg){
     HOME = null; root.innerHTML = '<main class="gate"><form class="lockcard" id="gf" novalidate>' + brands() + '<h1>' + esc(H.short) + ' Hub</h1><p>Enter the passcode City Wide gave you. This device stays signed in.</p><label for="pc">Passcode</label><input type="password" id="pc" autocomplete="current-password" autocapitalize="characters" spellcheck="false"><button class="btn" type="submit">Open the hub</button><div class="err" id="ge" role="alert">' + esc(msg || "") + '</div><p class="hint">Need the passcode? Call City Wide at <a class="tel" href="' + TEL + '">' + PHONE + '</a>.</p></form></main>';
     var f = $("#gf"), i = $("#pc"), b = $("button", f), e = $("#ge");
