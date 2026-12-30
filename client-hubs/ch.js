@@ -156,11 +156,11 @@
     var side = key.charAt(0) === "c" ? "client" : "vendor"; if(s.r !== "team" && s.r !== side){ go("#/" + s.r); return; }
     var DK = K + "d_" + key, S = ls(function(){ return JSON.parse(localStorage.getItem(DK)); });
     if(!S || Date.now() - (S.t || 0) > 3 * 864e5) S = { id:uid("e"), v:{}, n:{}, ph:{}, open:{}, t:Date.now() };
-    var who = ls(function(){ return localStorage.getItem(K + "me_" + side); }) || "", T = {}; if(!S.v.by && who) S.v.by = who; if(!S.v.day) S.v.day = today();
+    var who = ls(function(){ return localStorage.getItem(K + "me_" + side); }) || "", T = {}; if(!S.v.by && who) S.v.by = who; if(F.people && F.people.indexOf(S.v.by) < 0) S.v.by = ""; if(!S.v.day) S.v.day = today();
     if(!S.v.site){ if(!H.sites || F.nosite) S.v.site = ""; else { var ls1 = ls(function(){ return localStorage.getItem(K + "site_" + side); }); if(ls1 && siteList().indexOf(ls1) >= 0) S.v.site = ls1; } }
     function siteList(){ return F.sites || H.sites || []; }
     function save(){ S.t = Date.now(); S.touched = 1; ls(function(){ localStorage.setItem(DK, JSON.stringify(S)); }); }
-    function on(f){ if(f.only && f.only.indexOf(S.v.site) < 0) return false; if(!f.if) return true; var v = S.v[f.if.k]; return Array.isArray(v) ? v.indexOf(f.if.v) >= 0 : Array.isArray(f.if.v) ? f.if.v.indexOf(v) >= 0 : v === f.if.v; }
+    function on(f){ if(f.only && f.only.indexOf(S.v.site) < 0) return false; if(!f.if) return true; var v = S.v[f.if.k], up = fld(f.if.k); if(up && !on(up)) return false; return Array.isArray(v) ? v.indexOf(f.if.v) >= 0 : Array.isArray(f.if.v) ? f.if.v.indexOf(v) >= 0 : v === f.if.v; }
     function secs(){ var out = []; F.sections.forEach(function(x){ if(on(x)) out.push(x); }); return out; }
     function fields(x){ return (x.f || []).filter(on); }
     function tk(x, i){ return x.k + "_" + i; }
@@ -201,7 +201,7 @@
     }
     function headCard(){
       var sl = siteList(); return '<section class="card" data-sec="top">' + (sl.length && !F.nosite ? '<div class="field" id="f_site"><span class="lbl" id="l_site">' + esc(H.siteWord || "Building") + '</span>' + (sl.length > 5 ? '<select aria-labelledby="l_site" data-i="site" data-re="1"><option value="">Choose one</option>' + sl.map(function(o){ return '<option' + (S.v.site === o ? " selected" : "") + '>' + esc(o) + '</option>'; }).join("") + '</select>' : '<div class="chips" role="radiogroup" aria-labelledby="l_site">' + sl.map(function(o){ return '<button type="button" role="radio" aria-checked="' + (S.v.site === o) + '" class="chip' + (S.v.site === o ? " on" : "") + '" data-c="site" data-v="' + esc(o) + '" data-re="1">' + esc(o) + '</button>'; }).join("") + '</div>') + '</div>' : '') +
-        '<div class="row2"><div class="field" id="f_by"><label for="i_by">Your name</label><input type="text" id="i_by" data-i="by" maxlength="80" autocomplete="name" value="' + esc(S.v.by || "") + '"></div><div class="field" id="f_day"><label for="i_day">' + esc(F.dayWord || "Date") + '</label><input type="date" id="i_day" data-i="day" data-re="1" value="' + esc(S.v.day) + '"></div></div></section>';
+        '<div class="row2"><div class="field" id="f_by"><label for="i_by">Your name</label>' + (F.people ? '<select id="i_by" data-i="by"><option value="">Choose your name</option>' + F.people.map(function(o){ return '<option' + (S.v.by === o ? " selected" : "") + '>' + esc(o) + '</option>'; }).join("") + '</select>' : '<input type="text" id="i_by" data-i="by" maxlength="80" autocomplete="name" value="' + esc(S.v.by || "") + '">') + '</div><div class="field" id="f_day"><label for="i_day">' + esc(F.dayWord || "Date") + '</label><input type="date" id="i_day" data-i="day" data-re="1" value="' + esc(S.v.day) + '"></div></div></section>';
     }
     function draw(){
       var y = window.scrollY;
