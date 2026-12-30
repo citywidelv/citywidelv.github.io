@@ -243,15 +243,34 @@ function chPhotoGet_(id, role, d) {
   var g = chGet_(id, role, String(d.id || '')); if (!g.ok) return g;
   var pid = String(d.pid || ''); if (!g.entry.pics.some(function (p) { return p.p === pid; })) return { ok: false, error: 'Photo not found.' };
   var p = chPh_(chFind_(id, String(d.id))).filter(function (x) { return x.p === pid; })[0], blob = null;
-  if (p.d) { try { blob = DriveApp.getFileById(p.d).getBlob(); } catch (e) {} }
+  if (p.d) { if (p.f === 'jf') blob = chThumb_(p.d); if (!blob) { try { blob = DriveApp.getFileById(p.d).getBlob(); } catch (e) {} } }
   if (!blob && p.u) blob = chJfBlob_(p.u);
   if (!blob) return { ok: false, error: 'Photo not available.' };
+  if (/hei[cf]/i.test(blob.getContentType())) return { ok: false, error: 'This photo is still being prepared. Try again in a few minutes.' };
   return { ok: true, src: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+}
+/* Jotform sends photos as plain bytes and turns some calls away, so read the first bytes for the type and try again. */
+function chImgType_(b) {
+  var h = b.slice(0, 12).map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join('');
+  return h.indexOf('ffd8') === 0 ? 'image/jpeg' : h.indexOf('89504e47') === 0 ? 'image/png' : h.indexOf('47494638') === 0 ? 'image/gif' : h.slice(0, 8) === '52494646' && h.slice(16, 24) === '57454250' ? 'image/webp' : h.slice(8, 16) === '66747970' && /^(68656963|68656978|6d696631|68657663)/.test(h.slice(16, 24)) ? 'image/heic' : '';
 }
 function chJfBlob_(u) {
   if (!/^https:\/\/([a-z0-9-]+\.)*jotform\.com\//i.test(u)) return null;
-  var r = UrlFetchApp.fetch(encodeURI(decodeURI(u)) + (u.indexOf('?') < 0 ? '?' : '&') + 'apiKey=' + bxProp_('JF_API_KEY'), { muteHttpExceptions: true, followRedirects: true });
-  return r.getResponseCode() === 200 && /^image\//.test(String(r.getHeaders()['Content-Type'] || '')) ? r.getBlob() : null;
+  var base = encodeURI(decodeURI(u)), key = base + (u.indexOf('?') < 0 ? '?' : '&') + 'apiKey=' + bxProp_('JF_API_KEY');
+  for (var i = 0; i < 5; i++) {
+    var r = UrlFetchApp.fetch(i % 2 ? base : key, { muteHttpExceptions: true, followRedirects: true });
+    if (r.getResponseCode() === 200) { var b = r.getBlob(), t = chImgType_(b.getBytes()); if (t) return b.setContentType(t); return null; }
+    if (r.getResponseCode() === 404) return null;
+    Utilities.sleep(500 * (i + 1));
+  }
+  return null;
+}
+/* A phone sized copy from Drive. It also turns iPhone HEIC photos into JPEG. */
+function chThumb_(fid) {
+  try {
+    var r = UrlFetchApp.fetch('https://drive.google.com/thumbnail?id=' + fid + '&sz=w1400', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true, followRedirects: true });
+    if (r.getResponseCode() !== 200) return null; var b = r.getBlob(), t = chImgType_(b.getBytes()); return t ? b.setContentType(t) : null;
+  } catch (e) { return null; }
 }
 
 /* ---------- the Jotforms that are already in use keep running and land here too ---------- */
@@ -279,7 +298,7 @@ function chJfParse_(id, f, s) {
     if (v && typeof v === 'object' && !Array.isArray(v) && !/datetime|time|address/.test(t)) { Object.keys(v).forEach(function (k) { var a = chPlain_(v[k]); if (a) o.items.push({ k: 'jf', q: k, a: a }); }); return; }
     o.items.push({ k: /invoic/i.test(text) ? 'invoice' : 'jf', q: text, a: chPlain_(/datetime|time/.test(t) && q.prettyFormat ? q.prettyFormat : v).slice(0, 3000) });
   });
-  o.items.forEach(function (i) { if (/^yes$/i.test(i.a)) o.yes++; if (/^no$/i.test(i.a)) { o.no++; if (!/damage|irregular|incident|turned|escort|alarm|oddit|door problem|guest|talent|visitor/i.test(i.q)) i.b = 1; } });
+  o.items.forEach(function (i) { if (/^yes$/i.test(i.a)) o.yes++; if (/^no$/i.test(i.a)) { o.no++; if (!/damage|irregular|incident|turn|escort|alarm|oddit|door problem|guest|talent|visitor|general observ/i.test(i.q)) i.b = 1; } });
   o.flag = o.items.some(function (i) { return i.b || (/^yes$/i.test(i.a) && /damage|irregular|incident|oddit|door problem|not locked|propped open/i.test(i.q)); });
   if (id === 'fox5') o.site = chFoxShift_(o.site, at, o.day);
   if (id === 'amplus') o.site = /rainbow/i.test(o.site) ? 'Rainbow' : /durango/i.test(o.site) ? 'Durango' : o.site;
@@ -344,7 +363,7 @@ function chArchive_(id, max, until) {
   for (var i = a.length - 1; i >= 0 && done < max && Date.now() < until; i--) {
     var o = a[i]; if (o.source !== 'jotform') continue;
     var ph = chPh_(o), hit = false;
-    for (var j = 0; j < ph.length && Date.now() < until; j++) { var p = ph[j]; if (p.d || !p.u || p.x) continue; hit = true; try { var b = chJfBlob_(p.u); if (b) p.d = chMonthFolder_(id, o.day).createFile(b.setName(o.id + '_' + p.p + '.' + ((b.getContentType() || 'image/jpeg').split('/')[1]))).getId(); else p.x = 1; } catch (e) { p.x = 1; } done++; }
+    for (var j = 0; j < ph.length && Date.now() < until; j++) { var p = ph[j]; if (p.d || !p.u || (+p.x || 0) > 3) continue; hit = true; try { var b = chJfBlob_(p.u); if (b) p.d = chMonthFolder_(id, o.day).createFile(b.setName(o.id + '_' + p.p + '.' + ((b.getContentType() || 'image/jpeg').split('/')[1]))).getId(); else p.x = (+p.x || 0) + 1; } catch (e) { p.x = (+p.x || 0) + 1; } done++; }
     if (hit) chSet_(id, o._row, { photos: JSON.stringify(ph) });
   }
   return done;
