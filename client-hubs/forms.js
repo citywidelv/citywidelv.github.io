@@ -50,7 +50,7 @@ window.CHF = (function(){
         { k:"score", y:"score", t:"How would you score it?", r:1 }, { k:"like", y:"area", t:"What went well?" }, { k:"fix", y:"area", t:"What should change?" }, { k:"pics", y:"photos", t:"Photos", short:"Walkthrough" },
         { k:"call", y:"yn", t:"Would you like City Wide to call you?", bad:"y" }, { k:"reach", y:"text", t:"Best phone or email to reach you", if:{ k:"call", v:"y" } }] }]) }; },
     /* the top line on each side of a cleaning hub */
-    lastClean: function(rep, mine, nice){ var n = rep.filter(function(e){ return e.form === "v_night"; })[0]; return n ? "Last shared checklist: " + (n.site ? n.site + ", " : "") + nice(n.day) + ". " + String(n.line).split(". ")[0] + "." : ""; },
+    lastClean: function(rep, mine, nice){ var n = rep.filter(function(e){ return e.form === "v_night" || e.form === "v_doors"; })[0]; return n ? (n.form === "v_doors" ? "Last door check: " : "Last checklist: ") + (n.site ? n.site + ", " : "") + nice(n.day) + ". " + String(n.line).split(". ")[0] + "." : ""; },
     visit: function(x){ return { t:x || "Arrival", f:[{ k:"in", y:"time", t:"Time you got there", r:1 }] }; },
     finish: function(extra, o){ o = o || {}; return [
       { k:"end", t:"Before you leave", tasks:(extra || []).concat(o.close || CLOSE) },

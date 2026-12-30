@@ -12,21 +12,23 @@
 var CH_TZ = 'America/Los_Angeles';
 var CH_ROOT = 'https://citywidelv.github.io/';
 var CH_HUBS = {
-  infinity: { name: 'Infinity Hospice Care', book: 'CW Infinity Hospice Hub', path: 'infinity-hub/', auto: ['c_ready'],
+  infinity: { board: ['v_night'], rows: ['Inpatient Unit', 'Administration Office'], quiet: true, name: 'Infinity Hospice Care', book: 'CW Infinity Hospice Hub', path: 'infinity-hub/', auto: ['c_ready'],
     schedule: '', since: '',
     jf: [{ id: '250616285458160', form: 'v_night', site: 'Inpatient Unit' }, { id: '250567363904057', form: 'v_night', site: 'Administration Office' }] },
-  stile: { name: 'Stile Aesthetics', book: 'CW Stile Aesthetics Hub', path: 'stile-hub/', auto: ['c_ready'], schedule: '', since: '',
+  stile: { board: ['v_night'], rows: ['Clinic'], quiet: true, name: 'Stile Aesthetics', book: 'CW Stile Aesthetics Hub', path: 'stile-hub/', auto: ['c_ready'], schedule: '', since: '',
     jf: [{ id: '260467241313046', form: 'c_request', site: '' }] },
   cancer: { name: 'Comprehensive Cancer Centers', book: 'CW Cancer Centers Hub', path: 'cancer-centers-hub/', auto: [], schedule: '', since: '',
     jf: [{ id: '252935932465163', form: 'c_request', site: '?' }] },
-  fox5: { board: 'v_shift', ends: { Day: 12, Overnight: 29, Evening: 24 }, name: 'KVVU Fox 5', book: 'CW Fox 5 Hub', path: 'fox5-hub/', auto: ['c_expect', 'c_orders', 'v_incident'],
+  fox5: { board: ['v_shift'], ends: { Day: 12, Overnight: 29, Evening: 24 }, name: 'KVVU Fox 5', book: 'CW Fox 5 Hub', path: 'fox5-hub/', auto: ['c_expect', 'c_orders', 'v_incident'],
     schedule: 'Day: Mon Tue Wed Thu Fri; Overnight: Sun Mon Tue Wed Thu; Evening: Fri Sat', since: '',
     jf: [{ id: '240787291567065', form: 'v_shift', site: '?' }] },
-  amplus: { name: 'Amplus Academy', book: 'CW Amplus Academy Hub', path: 'amplus-hub/', auto: ['c_schedule'],
+  amplus: { board: ['v_night', 'v_doors'], quiet: true, name: 'Amplus Academy', book: 'CW Amplus Academy Hub', path: 'amplus-hub/', auto: ['c_schedule'],
     schedule: 'Durango: Mon Tue Wed Thu Fri; Rainbow: Mon Tue Wed Thu Fri', since: '2026-10-02',
     jf: [{ id: '262735922298165', form: 'v_doors', site: '?' }] }
 };
 var CH_HEADERS = ['id', 'created_at', 'form', 'title', 'side', 'by', 'site', 'day', 'line', 'flag', 'status', 'shared', 'reply', 'cw_note', 'answers', 'photos', 'updated_at', 'source'];
+/* Problem and supply reports are written to City Wide, so they always wait for City Wide to share them. */
+var CH_HOLD = ['v_problem', 'v_supplies', 'v_walk'];
 var CH_PRIV = { client: ['by', 'reach', 'parts', 'internal'], vendor: ['by', 'reach', 'invoice', 'internal'] };
 var CH_CFG = [
   ['client_to', '', 'Customer emails, filled in for you when you send an update. Commas between emails.'],
@@ -145,28 +147,29 @@ function chCfgSet_(id, key, value) {
 }
 
 /* ---------- who sees what ---------- */
+function chOpen_(o, cfg) { return o.side === 'vendor' && cfg.share_reports === 'all' && CH_HOLD.indexOf(o.form) < 0; }
 function chSees_(o, role, cfg) {
   if (role === 'team') return true;
   if (o.side === 'cw') return o.form === 'w_' + role;
   if (role === 'vendor' && cfg.vendor_since && (o.day || o.created_at.slice(0, 10)) < cfg.vendor_since) return false;
-  return o.side === role || o.shared || (role === 'client' && cfg.share_reports === 'all');
+  return o.side === role || o.shared || (role === 'client' && chOpen_(o, cfg));
 }
-function chShort_(o, role) {
+function chShort_(o, role, cfg) {
   var own = o.side === role || role === 'team', x = { id: o.id, at: o.created_at, form: o.form, title: o.title, side: o.side, by: own || o.side === 'cw' ? o.by : '', site: o.site, day: o.day, line: o.line, flag: o.flag, status: o.status, shared: o.shared || !own, reply: own ? o.reply : '', photos: chPh_(o).length, source: o.source };
-  if (role === 'team') x.cw_note = o.cw_note;
+  if (role === 'team') { x.cw_note = o.cw_note; if (cfg && chOpen_(o, cfg)) x.shared = x.open = true; }
   return x;
 }
 function chPh_(o) { try { return JSON.parse(o.photos || '[]'); } catch (e) { return []; } }
 function chHome_(id, role) {
   var cfg = chCfg_(id), all = chAll_(id).filter(function (o) { return chSees_(o, role, cfg); });
   all.sort(function (a, b) { return a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0; });
-  var out = { ok: true, role: role, total: all.length, entries: all.slice(0, role === 'team' ? 250 : 120).map(function (o) { return chShort_(o, role); }) };
+  var out = { ok: true, role: role, total: all.length, entries: all.slice(0, role === 'team' ? 250 : 120).map(function (o) { return chShort_(o, role, cfg); }) };
   if (role === 'team') { out.missing = chMissing_(id, cfg, all); out.to = { client: cfg.client_to || '', vendor: cfg.vendor_to || '' }; }
   return out;
 }
 function chGet_(id, role, eid) {
-  var o = chFind_(id, eid); if (!o || !chSees_(o, role, chCfg_(id))) return { ok: false, error: 'That entry is not here. It may not be shared yet.' };
-  var x = chShort_(o, role), ans = []; try { ans = JSON.parse(o.answers || '[]'); } catch (e) {}
+  var cfg = chCfg_(id), o = chFind_(id, eid); if (!o || !chSees_(o, role, cfg)) return { ok: false, error: 'That entry is not here. It may not be shared yet.' };
+  var x = chShort_(o, role, cfg), ans = []; try { ans = JSON.parse(o.answers || '[]'); } catch (e) {}
   var hide = role === 'team' || o.side === role || o.side === 'cw' ? [] : (CH_PRIV[role] || []);
   x.answers = ans.map(function (s) { return { s: s.s, i: (s.i || []).filter(function (q) { return hide.indexOf(q.k) < 0; }) }; }).filter(function (s) { return s.i.length; });
   x.pics = chPh_(o).filter(function (p) { return hide.indexOf(p.f) < 0; }).map(function (p) { return { p: p.p, f: p.f, t: p.t || '' }; });
@@ -174,35 +177,37 @@ function chGet_(id, role, eid) {
   return { ok: true, entry: x };
 }
 function chPlan_(cfg) { return String(cfg.schedule || '').split(';').map(function (p) { var m = p.split(':'); return { site: (m[0] || '').trim(), days: (m[1] || '').match(/Sun|Mon|Tue|Wed|Thu|Fri|Sat/g) || [] }; }).filter(function (p) { return p.site && p.days.length; }); }
-/* One week of reports, Sunday to Saturday, one row per shift. The customer sees shared reports only and is never told a
-   report is missing or being held, unless Sharing reports is set to all. */
+/* One week of reports, Sunday to Saturday, one row per shift or building. The first form in board is the one that is due, the
+   others show beside it. The customer sees shared reports only and is never told a report is missing or being held, unless
+   Sharing reports is set to all. On a quiet hub (cleaning checklists) the customer is never told, whatever the setting. */
 function chBoard_(id, role, week) {
-  var h = CH_HUBS[id], key = h.board; if (!key) return { ok: false, error: 'This hub has no report board.' };
+  var h = CH_HUBS[id], keys = h.board, key = keys && keys[0], isKey = function (o) { return keys.indexOf(o.form) >= 0; }, nm = function (o) { return o.site || (h.rows && h.rows.length === 1 ? h.rows[0] : h.quiet ? 'Building not given' : 'Shift not given'); }; if (!key) return { ok: false, error: 'This hub has no report board.' };
   var cfg = chCfg_(id), all = chAll_(id), names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], now = new Date(), today = bxYmd_(now), hour = +Utilities.formatDate(now, CH_TZ, 'H');
-  var open = role !== 'client' || cfg.share_reports === 'all', sun = function (y) { return bxAddDays_(y, -bxDow_(y)); }, gap = function (a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5); };
+  var open = role !== 'client' || (cfg.share_reports === 'all' && !h.quiet), sun = function (y) { return bxAddDays_(y, -bxDow_(y)); }, gap = function (a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5); };
   var seen = all.filter(function (o) { return chSees_(o, role, cfg); }), first = '', start = '';
   all.forEach(function (o) { if (o.form === key && o.day && (!start || o.day < start)) start = o.day; });
-  seen.forEach(function (o) { if (o.form === key && o.day && (!first || o.day < first)) first = o.day; });
-  if (role === 'vendor' && cfg.vendor_since && cfg.vendor_since > start) start = cfg.vendor_since;
+  seen.forEach(function (o) { if (isKey(o) && o.day && (!first || o.day < first)) first = o.day; });
+  if (role === 'vendor' && start && cfg.vendor_since > start) start = cfg.vendor_since;
   var cur = sun(today); week = /^\d{4}-\d{2}-\d{2}$/.test(week) ? sun(week) : cur; if (week > cur) week = cur;
-  var days = [], plan = chPlan_(cfg), rows = plan.map(function (p) { return p.site; }), inWeek = function (o) { return o.day >= days[0] && o.day <= days[6]; };
+  var days = [], plan = chPlan_(cfg), rows = (h.rows || []).slice(), inWeek = function (o) { return o.day >= days[0] && o.day <= days[6]; };
+  plan.forEach(function (p) { if (rows.indexOf(p.site) < 0) rows.push(p.site); });
   for (var i = 0; i < 7; i++) days.push(bxAddDays_(week, i));
-  var reps = seen.filter(function (o) { return o.form === key && inWeek(o); });
-  reps.forEach(function (o) { var s = o.site || 'Shift not given'; if (rows.indexOf(s) < 0) rows.push(s); });
+  var reps = seen.filter(function (o) { return isKey(o) && inWeek(o); });
+  reps.forEach(function (o) { var s = nm(o); if (rows.indexOf(s) < 0) rows.push(s); });
   var fig = { due: 0, got: 0, missed: 0, flagged: reps.filter(function (o) { return o.flag; }).length, reports: reps.length };
   var grid = rows.map(function (site) {
     var p = plan.filter(function (x) { return x.site === site; })[0], end = (h.ends && h.ends[site]) || 32;
     return { site: site, cells: days.map(function (y, n) {
-      var mine = reps.filter(function (o) { return o.day === y && (o.site || 'Shift not given') === site; }).sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; });
-      var due = !!p && p.days.indexOf(names[n]) >= 0, over = gap(y, today) * 24 + hour > end, st = mine.length ? 'in' : !due || !start || y < start ? 'none' : !over ? 'wait' : open ? 'miss' : 'held';
+      var mine = reps.filter(function (o) { return o.day === y && nm(o) === site; }).sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; });
+      var due = !!p && p.days.indexOf(names[n]) >= 0, over = gap(y, today) * 24 + hour > end, st = mine.length ? 'in' : !due || !start || y < start ? 'none' : !over ? 'wait' : open ? 'miss' : h.quiet ? 'none' : 'held';
       if (due && over && start && y >= start) { fig.due++; if (mine.length) fig.got++; else fig.missed++; }
-      return { day: y, st: st, reps: mine.map(function (o) { var x = { id: o.id, at: o.created_at, flag: o.flag }; if (role !== 'client') { x.by = o.by; x.shared = o.shared || cfg.share_reports === 'all'; } return x; }) };
+      return { day: y, st: st, reps: mine.map(function (o) { var x = { id: o.id, at: o.created_at, flag: o.flag, form: o.form }; if (role !== 'client') { x.by = o.by; x.shared = o.shared || chOpen_(o, cfg); } return x; }) };
     }) };
   });
   if (!open) { delete fig.due; delete fig.got; delete fig.missed; }
-  var notes = seen.filter(function (o) { return inWeek(o) && (o.form === key || o.form === 'v_incident'); }).sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : a.created_at < b.created_at ? 1 : -1; });
-  fig.incidents = notes.filter(function (o) { return o.form === 'v_incident'; }).length;
-  var out = { ok: true, week: week, current: cur, first: first ? sun(first) : cur, days: days, today: today, rows: grid, fig: fig, open: open, notes: notes.map(function (o) { return chShort_(o, role); }) };
+  var notes = seen.filter(function (o) { return inWeek(o) && (h.quiet ? (isKey(o) && o.flag) || /^v_(problem|supplies|detail)$/.test(o.form) : isKey(o) || o.form === 'v_incident'); }).sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : a.created_at < b.created_at ? 1 : -1; });
+  fig.incidents = notes.filter(function (o) { return o.form === (h.quiet ? 'v_problem' : 'v_incident'); }).length;
+  var out = { ok: true, week: week, current: cur, first: first ? sun(first) : cur, latest: seen.reduce(function (m, o) { return isKey(o) && o.day > m && o.day <= today ? o.day : m; }, ''), days: days, today: today, rows: grid, fig: fig, open: open, notes: notes.map(function (o) { return chShort_(o, role, cfg); }) };
   if (role === 'team') out.clean = cfg.share_reports === 'all' ? 0 : reps.filter(function (o) { return !o.flag && !o.shared; }).length;
   return out;
 }
@@ -245,11 +250,11 @@ function chUpdate_(id, d) {
 }
 /* Shares reports with nothing flagged. With dates it covers that range and the old Jotform reports too. */
 function chShareClean_(id, from, to) {
-  var key = CH_HUBS[id].board, n = 0, lock = LockService.getScriptLock(); lock.waitLock(25000);
+  var keys = CH_HUBS[id].board || [], n = 0, lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
     var sh = chTab_(id), last = sh.getLastRow(); if (last < 2) return { ok: true, shared: 0 };
     var a = chAll_(id), cs = CH_HEADERS.indexOf('shared') + 1, st = CH_HEADERS.indexOf('status') + 1, S = sh.getRange(2, cs, last - 1, 1), T = sh.getRange(2, st, last - 1, 1), sv = S.getValues(), tv = T.getValues();
-    a.forEach(function (o) { if (o.side === 'vendor' && !o.flag && !o.shared && (from ? o.form === key && o.day >= from && o.day <= to : o.source === 'hub')) { sv[o._row - 2][0] = 'yes'; if (o.status === 'new') tv[o._row - 2][0] = 'seen'; n++; } });
+    a.forEach(function (o) { if (o.side === 'vendor' && !o.flag && !o.shared && (from ? keys.indexOf(o.form) >= 0 && o.day >= from && o.day <= to : o.source === 'hub')) { sv[o._row - 2][0] = 'yes'; if (o.status === 'new') tv[o._row - 2][0] = 'seen'; n++; } });
     if (n) { S.setValues(sv); T.setValues(tv); }
   } finally { lock.releaseLock(); }
   return { ok: true, shared: n };
@@ -314,24 +319,27 @@ function chPlain_(a) {
   return String(a).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function chJfParse_(id, f, s) {
-  var qs = Object.keys(s.answers || {}).map(function (k) { return s.answers[k]; }).filter(function (q) { return q && q.answer !== undefined && q.answer !== '' && q.answer !== null; });
+  var qs = Object.keys(s.answers || {}).map(function (k) { return s.answers[k]; }).filter(function (q) { return q && (/head/.test(q.type) || (q.answer !== undefined && q.answer !== '' && q.answer !== null)); });
   qs.sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); });
   var at = new Date(String(s.created_at).replace(' ', 'T') + '-05:00'), sum = Date.parse(at), off = +Utilities.formatDate(at, 'America/New_York', 'Z') / 100; at = new Date(sum - (off + 5) * 36e5);
-  var o = { by: '', site: f.site === '?' ? '' : f.site, day: '', items: [], pics: [], flag: false, yes: 0, no: 0 };
+  var o = { by: '', site: f.site === '?' ? '' : f.site, day: '', items: [], pics: [], flag: false, yes: 0, no: 0 }, area = '', freq = '', night = f.form === 'v_night', put = function (i) { if (night) i.s = area ? area + (freq ? ', ' + freq : '') : 'Visit'; o.items.push(i); };
   qs.forEach(function (q) {
     var t = String(q.type || ''), text = chPlain_(q.text).replace(/[:?]?\s*$/, function (m) { return /\?/.test(m) ? '?' : ''; }), v = q.answer;
+    /* the nightly forms repeat the same task under each area, so keep the heading it came from */
+    if (night && /head/.test(t)) { var fr = text.match(/(daily|weekly|monthly|quarterly|as needed) tasks$/i); if (fr) freq = /daily/i.test(fr[1]) ? '' : fr[1].toLowerCase(); else if (/damage|photos/i.test(text)) { area = 'Report and photos'; freq = ''; } else if (o.items.length && !/checklist|scheduled/i.test(text)) { area = text; freq = ''; } return; }
+    if (night && !text && area === 'Report and photos') text = 'Any damage or oddities to report?';
     if (/head|button|text$|captcha|image|divider|pagebreak|signature/.test(t) && t !== 'control_textbox' && t !== 'control_textarea') return;
     /* form plumbing, not answers: hidden sender fields, calculations, blank labels and the Friday questions that only open more items */
     if (!text || /^sender( name| email)?$|^calculation$|^is it (the last )?friday/i.test(text) || /calculation|widget_hidden/.test(t) || /^FORMAT\(/.test(chPlain_(v)) || /^lvservicecall@/i.test(chPlain_(v))) return;
-    if (/email|phone/.test(t) || /e-?mail|phone number/i.test(text)) { o.items.push({ k: 'reach', q: text, a: chPlain_(q.prettyFormat || v) }); return; }
+    if (/email|phone/.test(t) || /e-?mail|phone number/i.test(text)) { put({ k: 'reach', q: text, a: chPlain_(q.prettyFormat || v) }); return; }
     if (/fileupload|imageupload/.test(t) || /jotform\.com\/uploads\//.test(chPlain_(v))) { (Array.isArray(v) ? v : [v]).forEach(function (u) { if (/^https:/.test(String(u))) o.pics.push({ p: 'pjf' + String(s.id).slice(-8) + o.pics.length, f: 'jf', t: text.slice(0, 60), u: String(u) }); }); return; }
     if (/fullname/.test(t) || (!o.by && /name/i.test(text) && !/center|site|account/i.test(text))) { o.by = chPlain_(q.prettyFormat || v).slice(0, 80); return; }
-    if (/datetime/.test(t) && !o.day && v && v.year) { o.day = v.year + '-' + ('0' + v.month).slice(-2) + '-' + ('0' + v.day).slice(-2); o.items.push({ k: 'when', q: text, a: chPlain_(q.prettyFormat || v) }); return; }
+    if (/datetime/.test(t) && !o.day && v && v.year) { o.day = v.year + '-' + ('0' + v.month).slice(-2) + '-' + ('0' + v.day).slice(-2); put({ k: 'when', q: text, a: chPlain_(q.prettyFormat || v) }); return; }
     if (f.site === '?' && !o.site && (/shift|campus|which|site|location|center/i.test(text)) && !/how|went/i.test(text)) { o.site = chPlain_(v).slice(0, 80); }
-    if (v && typeof v === 'object' && !Array.isArray(v) && !/datetime|time|address/.test(t)) { Object.keys(v).forEach(function (k) { var a = chPlain_(v[k]); if (a) o.items.push({ k: 'jf', q: k, a: a }); }); return; }
-    o.items.push({ k: /invoic/i.test(text) ? 'invoice' : 'jf', q: text, a: chPlain_(/datetime|time/.test(t) && q.prettyFormat ? q.prettyFormat : v).slice(0, 3000) });
+    if (v && typeof v === 'object' && !Array.isArray(v) && !/datetime|time|address/.test(t)) { Object.keys(v).forEach(function (k) { var a = chPlain_(v[k]); if (a) put({ k: 'jf', q: k, a: a }); }); return; }
+    put({ k: /invoic/i.test(text) ? 'invoice' : 'jf', q: text, a: chPlain_(/datetime|time/.test(t) && q.prettyFormat ? q.prettyFormat : v).slice(0, 3000) });
   });
-  o.items.forEach(function (i) { if (/^yes$/i.test(i.a)) o.yes++; if (/^no$/i.test(i.a)) { o.no++; if (!/damage|irregular|incident|turn|escort|alarm|oddit|door problem|guest|talent|visitor|general observ/i.test(i.q)) i.b = 1; } });
+  o.items.forEach(function (i) { if (/^yes$/i.test(i.a)) o.yes++; if (/^no$/i.test(i.a)) { o.no++; if (!/damage|irregular|incident|turn|escort|alarm|oddit|door problem|guest|talent|visitor|general observ/i.test(i.q) && !/, as needed$/.test(i.s || '')) i.b = 1; } });
   o.flag = o.items.some(function (i) { return i.b || (/^yes$/i.test(i.a) && /damage|irregular|incident|oddit|door problem|not locked|propped open/i.test(i.q)); });
   if (id === 'fox5') o.site = chFoxShift_(o.site, at, o.day);
   if (id === 'amplus') o.site = /rainbow/i.test(o.site) ? 'Rainbow' : /durango/i.test(o.site) ? 'Durango' : o.site;
@@ -350,7 +358,8 @@ function chFoxShift_(label, at, day) {
   if (h < 3 && (dow === 6 || dow === 0)) return 'Evening';
   return 'Overnight';
 }
-function chJfLine_(o) { var bad = o.items.filter(function (i) { return i.b; }); if (o.doors) return bad.length ? bad[0].a.slice(0, 200) : 'Every door checked and locked. None propped open.'; return o.yes + ' marked yes' + (bad.length ? ', ' + bad.length + ' marked no. ' + bad[0].q.slice(0, 90) : ''); }
+function chJfAns_(o) { var out = [], at = {}; o.items.forEach(function (i) { var s = i.s || 'Answers', c = { k: i.k, q: i.q, a: i.a }; if (i.b) c.b = 1; if (!at[s]) out.push(at[s] = { s: s, i: [] }); at[s].i.push(c); }); return out; }
+function chJfLine_(o) { var bad = o.items.filter(function (i) { return i.b; }); if (o.doors) return bad.length ? bad[0].a.slice(0, 200) : 'Every door checked and locked. None propped open.'; var dmg = o.items.some(function (i) { return /damage/i.test(i.q) && /^yes$/i.test(i.a); }); return (o.yes - (dmg ? 1 : 0)) + ' tasks done' + (bad.length ? ', ' + bad.length + ' not done. ' + bad[0].q.slice(0, 90) : '') + (dmg ? (bad.length ? ' ' : '. ') + 'Damage or something odd reported.' : ''); }
 function chJfSum_(f, o) {
   var txt = o.items.filter(function (i) { return i.k === 'jf' && i.a !== o.site && !/^(yes|no)$/i.test(i.a) && i.a.length > 12; }), first = txt.filter(function (i) { return /detail|feedback|describe|observ/i.test(i.q); })[0] || txt[0];
   return (f.form.charAt(0) === 'c' || f.form === 'v_shift') && first ? first.a.slice(0, 200) : chJfLine_(o);
@@ -360,7 +369,7 @@ function chReparse() {
   Object.keys(CH_HUBS).forEach(function (id) {
     var rows = {}, n = 0; chAll_(id).forEach(function (o) { if (o.source === 'jotform') rows[o.id] = o; });
     CH_HUBS[id].jf.forEach(function (f) { bxJfPage_(f, 0, '').forEach(function (s) {
-      var x = rows['ejf' + s.id]; if (!x) return; var o = chJfParse_(id, f, s), js = JSON.stringify([{ s: 'Answers', i: o.items }]); if (js.length > 47000) return;
+      var x = rows['ejf' + s.id]; if (!x) return; var o = chJfParse_(id, f, s), js = JSON.stringify(chJfAns_(o)); if (js.length > 47000) return;
       chSet_(id, x._row, { by: o.by, site: o.site, day: o.day, line: chJfSum_(f, o), flag: o.flag, answers: js }); n++;
     }); });
     Logger.log(id + ' read again ' + n);
@@ -377,7 +386,7 @@ function chSync_(id) {
       page.forEach(function (s) {
         var eid = 'ejf' + s.id; if (have[eid] || String(s.status || '') !== 'ACTIVE') return; have[eid] = 1;
         var o = chJfParse_(id, f, s), side = f.form.charAt(0) === 'c' ? 'client' : 'vendor', at = o.at.toISOString(), old = at < live;
-        var js = JSON.stringify([{ s: 'Answers', i: o.items }]); if (js.length > 47000) js = JSON.stringify([{ s: 'Answers', i: o.items.slice(0, 60) }]).slice(0, 47000);
+        var js = JSON.stringify(chJfAns_(o)); if (js.length > 47000) js = JSON.stringify([{ s: 'Answers', i: o.items.slice(0, 60) }]).slice(0, 47000);
         add.push({ id: eid, created_at: at, form: f.form, title: { v_night: 'Nightly checklist', v_shift: 'Shift report', v_doors: 'Door check' }[f.form] || 'Request', side: side, by: o.by, site: o.site, day: o.day, line: chJfSum_(f, o), flag: o.flag, status: old ? 'closed' : 'new', shared: false, reply: '', cw_note: '', answers: js, photos: JSON.stringify(o.pics.slice(0, 40)), updated_at: at, source: 'jotform' });
       });
       if (page.length < 1000) break;
@@ -401,7 +410,9 @@ function chArchive_(id, max, until) {
   }
   return done;
 }
-function chTick() { var t = Date.now(); Object.keys(CH_HUBS).forEach(function (id) { try { chSync_(id); } catch (e) { Logger.log(id + ' ' + e); } }); Object.keys(CH_HUBS).forEach(function (id) { if (Date.now() - t < 240000) { try { chArchive_(id, 40, t + 270000); } catch (e) { Logger.log(id + ' ' + e); } } }); }
+/* Raise CH_READ after changing how Jotform answers are read. The next chTick reads the old ones again, once. */
+var CH_READ = '2';
+function chTick() { var t = Date.now(); if (chP_('CH_READ') !== CH_READ) { PropertiesService.getScriptProperties().setProperty('CH_READ', CH_READ); try { chReparse(); } catch (e) { Logger.log(e); } return; } Object.keys(CH_HUBS).forEach(function (id) { try { chSync_(id); } catch (e) { Logger.log(id + ' ' + e); } }); Object.keys(CH_HUBS).forEach(function (id) { if (Date.now() - t < 240000) { try { chArchive_(id, 40, t + 270000); } catch (e) { Logger.log(id + ' ' + e); } } }); }
 
 /* ---------- email ---------- */
 function chShell_(id, title, inner, hash, label) { return bxShell_(title, inner, label).split(BX_HUB).join(CH_ROOT + CH_HUBS[id].path + (hash || '')); }

@@ -9,4 +9,6 @@ One hub per client at `citywidelv.github.io/{client}-hub/`: infinity, stile, can
 - A device already unlocked for the Ops Hub opens these hubs as City Wide without typing the passcode again (TJ is fine with that, 12/30/2026). Everyone else types a passcode, and the server decides what each side can read.
 - The hubs never send email on their own (TJ, 12/30/2026). The one email is City Wide view > Send an update, sent when a person taps Send, and logged on the Sent tab of that Sheet. `chSetup` makes one trigger, `chTick`, which only reads Jotform.
 - A hub with `board` in its `hub.js` and in `CH_HUBS` shows a week of reports by shift (Fox 5). The customer sees shared reports only, unless Settings > Sharing reports is set to show every report right away.
+- Infinity, Stile and Amplus use the same board for cleaning checklists (`quiet: true`). `words` in `hub.js` sets the labels. Those customers see every checklist right away (Settings > Sharing reports), but are never told one is missing. Problem and supply reports still wait for City Wide.
+- The Stile checklist holds only what the signed scope covers. Do not add to it from complaints.
 - Change the `?v=` stamp in each `index.html` after editing a shared file.
