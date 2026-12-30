@@ -2,10 +2,11 @@
 (function(){
   var F = window.CHF, IPU = "Inpatient Unit", ADM = "Administration Office";
   window.HUB = { id:"infinity", name:"Infinity Hospice Care", short:"Infinity Hospice", word:"Infinity Hospice Care", sites:[IPU, ADM], siteWord:"Building",
+    board:{ tab:"Checklist board", title:"Daily cleaning checklists", text:"One checklist per day for each building. Tap a time to read it and see the photos.", words:{ in:"Checklists in", missed:"No checklist", flag:"With something to read", none:"No checklist", blank:"no checklist on file", notes:"Notes and problems", quiet:"Nothing to read for this week.", day:"Date cleaned", who:"Cleaner" } },
     head:"Each cleaning, on the record", sub:"The cleaning checklist and photos for the Inpatient Unit and the Administration Office, with one place to tell City Wide what you need.",
     foot:"Cleaning services for Infinity Hospice Care", privacy:"No patient names, charts, screens or faces in any note or photo.",
     doors:{
-      client:{ icon:"home", title:"Infinity Hospice staff", text:"See finished checklists, send a request, and mark a walkthrough.", go:"Open your page", head:"Your building, cleaned and checked", lead:"c_request", about:"c_request", theirs:"Checklists and reports", none:"No checklists shared yet. They show here once City Wide has looked them over.", stat:F.lastClean },
+      client:{ icon:"home", title:"Infinity Hospice staff", text:"Read each day's cleaning checklist, send a request, and mark a walkthrough.", go:"Open your page", head:"Your building, cleaned and checked", lead:"c_request", about:"c_request", theirs:"Checklists and reports", none:"No checklists yet.", stat:F.lastClean },
       vendor:{ icon:"check", title:"Cleaning team", text:"Fill in the checklist for each building, report problems, and read notes for tonight.", go:"Open the cleaning page", head:"Tonight's cleaning", lead:"v_night", theirs:"From Infinity Hospice", none:"No notes from the customer right now." } },
     forms:[
       { key:"v_night", title:"Nightly checklist", go:"Start the nightly checklist", icon:"check", blurb:"One for each building, every time you clean", intro:"Pick the building first. Answer each task Yes, No or Not needed. Your answers save as you go.", doneHead:"Checklist sent", done:"Thank you. City Wide has it.",
