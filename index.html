@@ -631,7 +631,7 @@ function cvFlag(ok, a, b){ return '<div class="cvst' + (ok ? '' : ' no') + '"><s
 function renderCva(d){
 var core = d.cfg.seats.filter(function(s){ return s.id === "core"; })[0], over = core.over, P = d.now.lvPlan, yr = d.cfg.year;
 var pct1 = function(x){ return (x * 100).toFixed(1) + "%"; };
-document.getElementById("cvasof").textContent = P ? "Margin through " + dayLabel(d.now.asOf) : "Margin posts each month after billing closes";
+document.getElementById("cvasof").textContent = P ? "Margin through " + dayLabel(P.through || d.now.asOf) : "Margin updates once each month closes";
 var at = P ? Math.max(0, Math.min(100, P.ahead / over * 100)) : 0, there = P && P.ahead >= over, pok = P && P.pct >= P.planPct;
 var h = '<h3>' + (!P ? "Two things open the drawing" : there && pok ? "The drawing is on, if this holds to December 31" : "The drawing isn't open yet") + '</h3>' +
 '<div class="mk' + (!P ? " wait" : there ? " done" : "") + '" style="margin-top:10px"><div class="mrow"><h3>1. Gross margin above plan</h3><span class="val num">' + (P ? (P.ahead < 0 ? "-" : "") + money(P.ahead) + ' <small>of ' + money(over) + '</small>' : '<small>Not posted yet</small>') + '</span></div>' +

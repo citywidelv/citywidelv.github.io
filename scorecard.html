@@ -109,6 +109,9 @@ footer a{color:#fff;text-decoration:none}
 @media (max-width:640px){ .people{grid-template-columns:1fr} .stamp{margin-left:0;width:100%} }
 </style>
 <link rel="stylesheet" href="https://citywidelv.github.io/cw-base.css">
+<link rel="stylesheet" href="https://citywidelv.github.io/cw-ops-desk/cw-glass.css?v=20270102">
+<style>html:not(.asis) .controls{gap:12px 16px}html:not(.asis) .controls .stamp,html:not(.asis) .controls .stamp b{color:#fff;font-size:12px}html:not(.asis) .controls .dot{box-shadow:0 0 0 2px #fff}html:not(.asis) .controls.cwg-band{padding:16px 20px}@media(max-width:640px){html:not(.asis) .controls.cwg-band{padding:16px}}html:not(.asis) header .bar{height:auto;overflow:visible;background:none;border-radius:0}</style>
+<script defer src="https://citywidelv.github.io/cw-ops-desk/cw-glass.js?v=20270102"></script>
 </head>
 <body>
 
@@ -130,9 +133,9 @@ footer a{color:#fff;text-decoration:none}
     <h1 class="page">Operations Scorecard</h1>
     <p class="sub">Contract revenue is active agreement value. Extra charges are completed work orders. Inspections are completed inspection activities against each book's frequency.</p>
 
-    <div class="controls">
-      <div class="seg" id="periods"></div>
-      <div class="seg" id="territories"></div>
+    <div class="controls cwg-band">
+      <div class="seg" id="periods" data-glass="glass" role="group" aria-label="Dates"></div>
+      <div class="seg" id="territories" data-glass="glass" role="group" aria-label="Market"></div>
       <div class="stamp" id="stamp"></div>
     </div>
 
